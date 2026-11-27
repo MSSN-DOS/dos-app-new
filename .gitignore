@@ -7,3 +7,4 @@ node_modules/
 .tmp/
 config.bat
 *.patch
+_vscode/
