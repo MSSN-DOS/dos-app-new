@@ -52,6 +52,8 @@ function source(current = true, q: Data = question) {
 }
 type Data = Record<string, unknown>;
 let sourcePassages: Data[];
+let gapRows: Data[];
+let whereBindings: { sql: string; params: unknown[] }[] = [];
 let courses: Data[],
   existing: Record<number, Data[]>,
   sources: Record<number, Data[]>,
@@ -78,7 +80,7 @@ function database() {
           return existing[activeCourse] ?? [];
         }
         if (table === "question_options") return optionRows;
-        if (table === "question_blanks") return [];
+        if (table === "question_blanks") return gapRows;
         if (table === "passages") return sourcePassages;
         if (table === "quiz_images") return [{ objectPath: "quizzes/20/image.png" }];
         return [];
@@ -91,7 +93,9 @@ function database() {
         innerJoin: () => chain,
         leftJoin: () => chain,
         where: (condition: Parameters<PgDialect["sqlToQuery"]>[0]) => {
-          whereQueries.push(new PgDialect().sqlToQuery(condition).sql);
+          const compiled = new PgDialect().sqlToQuery(condition);
+          whereQueries.push(compiled.sql);
+          whereBindings.push(compiled);
           return chain;
         },
         orderBy: () => chain,
@@ -143,8 +147,10 @@ function database() {
   return db;
 }
 beforeEach(() => {
+  whereBindings = [];
   vi.clearAllMocks();
   sourcePassages = [];
+  gapRows = [];
   courses = [course];
   existing = {};
   sources = { 1: [source()] };
@@ -198,11 +204,11 @@ describe("weekly generator transactions", () => {
       source(true, {
         ...question,
         id: 1000 + index,
-        questionType: "numeric",
-        numericAnswer: index,
-        bodyRichText: `<p>Calculate value ${index}.</p>`,
+        questionType: "fill_in_gap",
+        bodyRichText: `<p>Calculate value ${index}: [gap].</p>`,
       }),
     );
+    gapRows = Array.from({ length: 60 }, (_, index) => ({ questionId: 1000 + index, acceptedAnswer: String(index), sortOrder: 0 }));
     const result = await runWeeklyQuizzes(undefined, saturday);
     expect(result.results[0]).toMatchObject({
       status: "generated",
@@ -343,4 +349,22 @@ describe("weekly generator transactions", () => {
     expect(result.meta).toMatchObject({ page: 1, total: 1 });
     expect(inserts).toHaveLength(0);
   });
+});
+
+describe("PostgreSQL timestamp parameter encoding", () => {
+  it.each(["generation", "readiness"])(
+    "encodes %s coalesce boundaries as strings for postgres-js",
+    async (mode) => {
+      if (mode === "generation") await runWeeklyQuizzes(undefined, saturday);
+      else await readWeeklyReadiness(1, 10, saturday);
+      const filters = whereBindings.filter((query) => query.sql.includes("coalesce"));
+      expect(filters.length).toBeGreaterThan(0);
+      expect(
+        filters.flatMap((query) => query.params).some((value) => value instanceof Date),
+      ).toBe(false);
+      expect(filters.flatMap((query) => query.params)).toContain(
+        "2026-11-27T23:00:00.000Z",
+      );
+    },
+  );
 });

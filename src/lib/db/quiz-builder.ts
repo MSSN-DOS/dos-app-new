@@ -15,6 +15,7 @@ import {
   quizzes,
 } from "@/lib/db/schema";
 import {
+  newQuizQuestionTypeSchema,
   quizDraftPayloadSchema,
   quizPublishPayloadSchema,
   type QuizDraftPayloadInput,
@@ -351,6 +352,15 @@ export async function saveQuizBuilder(
       .from(questions)
       .where(eq(questions.builderQuizId, id))
       .orderBy(asc(questions.id));
+    for (const [index, question] of payload.questions.entries()) {
+      const previous = savedQuestions.find((row) => row.id === question.id);
+      if (!newQuizQuestionTypeSchema.safeParse(question.questionType).success &&
+          previous?.questionType !== question.questionType) {
+        throw new QuizAuthoringError(422, "Choose Options, Fill in the gap or True / False", [
+          { field: `questions.${index}.questionType`, message: "This question type is no longer available for new questions" },
+        ]);
+      }
+    }
     const ownedIds = new Set(savedQuestions.map((q) => q.id));
     const values = payload.questions.map((q) => ({
       ...track,

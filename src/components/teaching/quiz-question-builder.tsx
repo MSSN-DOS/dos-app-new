@@ -301,16 +301,13 @@ function QuestionCard({
             >
               <TabsList
                 aria-label={`Question ${number} type`}
-                className="grid h-auto min-h-12 w-full min-w-0 grid-cols-3 gap-1 sm:grid-cols-6"
+                className="grid h-auto min-h-12 w-full min-w-0 grid-cols-3 gap-1"
               >
                 {(
                   [
                     "options",
-                    "multi_answer",
                     "fill_in_gap",
-                    "numeric",
                     "true_false",
-                    "essay",
                   ] as const
                 ).map((type) => (
                   <TabsTrigger
@@ -318,9 +315,9 @@ function QuestionCard({
                     value={type}
                     aria-label={
                       {
-                        options: "Choice",
+                        options: "Options",
                         multi_answer: "Multi-answer",
-                        fill_in_gap: "Gap",
+                        fill_in_gap: "Fill in the gap",
                         numeric: "Number",
                         true_false: "True / False",
                         essay: "Essay",
@@ -330,9 +327,9 @@ function QuestionCard({
                   >
                     {
                       {
-                        options: "Choice",
+                        options: "Options",
                         multi_answer: "Multi-answer",
-                        fill_in_gap: "Gap",
+                        fill_in_gap: "Fill in the gap",
                         numeric: "Number",
                         true_false: "True / False",
                         essay: "Essay",
@@ -969,7 +966,7 @@ export function QuizQuestionBuilder({
         <div className="rounded-2xl border border-dashed border-line bg-panel p-6 text-center">
           <h3 className="text-lg font-semibold text-ink">Your quiz starts here</h3>
           <p className="mt-2 text-base text-sub">
-            Add a question, a passage, or a manually graded essay.
+            Add an options, fill-in-the-gap, or true/false question.
           </p>
           {!readOnly && (
             <p className="mt-4 inline-flex items-center gap-2 text-base font-medium text-brand">
@@ -1214,11 +1211,7 @@ export function QuizQuestionBuilder({
                   [
                     "true_false",
                     "options",
-                    "multi_answer",
                     "fill_in_gap",
-                    "numeric",
-                    "passage",
-                    "essay",
                   ] as const
                 ).map((type) => (
                   <DropdownMenuItem
@@ -1231,7 +1224,7 @@ export function QuizQuestionBuilder({
                     {
                       {
                         true_false: "True / False",
-                        options: "Multiple choice",
+                        options: "Options",
                         multi_answer: "Multi-answer",
                         fill_in_gap: "Fill in the gap",
                         numeric: "Numeric",

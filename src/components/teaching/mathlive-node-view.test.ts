@@ -12,7 +12,9 @@ vi.mock("mathlive", () => {
     value = "";
     position = 0;
     mathVirtualKeyboardPolicy = "manual";
-    menuItems = [];
+    set menuItems(_items: unknown[]) {
+      if (!this.isConnected) throw new Error("Mathfield not mounted");
+    }
     smartFence = true;
     static fontsDirectory: string | null = "";
     static soundsDirectory: string | null = "";

@@ -304,3 +304,7 @@ publish empty content. Keep passage relationships and private image security.
   endpoints; add a paginated readiness table to existing Score Release.
 - P21-4 Focused endpoint/component/selection/grading tests, typecheck, lint, build.
   Document deployment secret and migration prerequisites; do not apply production DB.
+
+### P20 follow-up — simplified types and real-browser repair
+
+Limit new quiz authoring/import/generation to the three approved types. Preserve historical questions and attempts. Fix MathLive mount ordering, verify the real editor in the browser, and add scoped regressions.

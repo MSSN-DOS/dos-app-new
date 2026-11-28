@@ -459,3 +459,7 @@ screen. Generation failures roll back that course and clean up copied images,
 while remaining courses continue. Migration 0015 baselines preexisting academic
 sessions; 0016 adds automatic quiz metadata, frozen attempt question IDs and the
 release status table. Neither migration is applied automatically to production.
+
+### Question types amendment (2026-11-28)
+
+New quiz questions are limited to Options (single correct answer), Fill in the gap, and True / False. True / False remains the fixed two-option preset. Creation, type switching, bulk controls, bank import and weekly generation follow this restriction. Existing other question types remain readable and retain their stored answers; no destructive migration or automatic conversion.

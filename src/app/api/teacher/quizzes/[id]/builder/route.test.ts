@@ -38,7 +38,7 @@ const quiz = {
 };
 const payload = {
   details: { title: "Mechanics" },
-  questions: [{ questionType: "essay", bodyRichText: "Explain equilibrium", marks: 5 }],
+  questions: [{ questionType: "options", bodyRichText: "Select the answer", marks: 5, options: [{ optionText: "Yes", isCorrect: true }, { optionText: "No", isCorrect: false }] }],
 };
 
 describe("publication lifecycle and grading history", () => {
@@ -163,6 +163,15 @@ beforeEach(() => {
   stubDelete(db, null);
 });
 describe("authenticated quiz builder", () => {
+  it.each(["essay", "numeric", "multi_answer"])("rejects creating a new %s question", async (questionType) => {
+    stubSelect(db, [[quiz], [], [], [], []]);
+    const response = await PUT(jsonRequest("http://localhost/x", "PUT", {
+      action: "draft", revision: 0,
+      payload: { details: { title: "Mechanics" }, questions: [{ questionType, bodyRichText: "Question" }] },
+    }), params);
+    expect(response.status).toBe(422);
+  });
+
   it("saves 50 cards in batches, preserves owned IDs and copies bank IDs", async () => {
     stubSelect(db, [[{ ...quiz, quizType: "course" }], [], [], [], [{ id: 9 }]]);
     const writes: { table: unknown; rows: unknown }[] = [];
@@ -180,7 +189,7 @@ describe("authenticated quiz builder", () => {
     const cards = Array.from({ length: 50 }, (_, i) => ({
       id: i === 0 ? 9 : i === 1 ? 999 : undefined,
       clientKey: `q-${i}`,
-      questionType: "essay",
+      questionType: "options",
       bodyRichText: `Q ${i}`,
       marks: i + 1,
     }));
@@ -248,7 +257,7 @@ describe("authenticated quiz builder", () => {
     expect(response.status).toBe(200);
     expect(db.transaction).toHaveBeenCalledOnce();
   });
-  it("publishes complete essays while preserving the teacher grading requirement", async () => {
+  it("publishes complete options questions", async () => {
     stubSelect(db, [[quiz], [], [], [], []]);
     const response = await PUT(
       jsonRequest("http://localhost/x", "PUT", {

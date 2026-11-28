@@ -554,3 +554,12 @@ Board request (2026-11-15): port the three loading states from the supplied refe
 - Weekly generation is implemented, not activated on production. Apply the
   documented academic-session baseline adoption if needed, migrate0016, set
   CRON_SECRET and deploy. No production DB writes or merges were performed.
+
+### P20/P21 follow-up (2026-11-28)
+
+- [x] Limit new authoring to Options, Fill in the gap and True / False; retain historical data and reject new unsupported types server-side.
+- [x] Repair MathLive menu configuration after mount; real browser confirms the interactive field opens. Regression mock now enforces mount ordering.
+- [x] Real isolated PostgreSQL exposed raw Date SQL bindings; ISO cutoffs repair weekly generation/readiness. Synthetic data confirms current-week generation, historical fallback and missing-question flags.
+- Desktop list/editor/student preview captured. P20-6 remains open for mobile geometry and complete keyboard interaction sign-off.
+
+- Follow-up validation: 112 tests across 9 affected-section files pass; typecheck, scoped lint and production build pass. No production writes or merge.

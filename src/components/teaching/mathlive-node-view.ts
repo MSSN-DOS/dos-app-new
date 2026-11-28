@@ -135,7 +135,6 @@ export function mathLiveNodeView({
         field.className = "dos-math-field";
         field.setAttribute("aria-label", "Edit equation");
         field.mathVirtualKeyboardPolicy = "auto";
-        field.menuItems = [];
         field.smartFence = true;
         field.addEventListener("input", sync);
         field.addEventListener("move-out", (event) => {
@@ -162,6 +161,8 @@ export function mathLiveNodeView({
           });
         });
         dom.append(field);
+        // MathLive exposes menuItems only after connectedCallback mounts the field.
+        field.menuItems = [];
       }
       // Keep mobile keyboard interactions inside an expanded editor's focus trap.
       if (window.mathVirtualKeyboard) {

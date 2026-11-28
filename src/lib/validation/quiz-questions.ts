@@ -37,6 +37,8 @@ import {
  * either: attaching `passageId` to ordinary sub-questions is the whole mechanism.
  */
 
+export const newQuizQuestionTypeSchema = z.enum(["options", "fill_in_gap"]);
+
 const quizQuestionFields = {
   // Present when the builder row already maps to a saved question row.
   id: nullableId.optional(),

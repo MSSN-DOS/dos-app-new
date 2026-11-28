@@ -67,14 +67,20 @@ describe("quiz builder editing interactions", () => {
   it("requires confirmation before replacing existing answer data when changing type", () => {
     render(<Harness answered />);
     fireEvent.click(screen.getByRole("button", { name: "Expand question 2" }));
-    fireEvent.mouseDown(screen.getByRole("tab", { name: "Number" }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Fill in the gap" }));
     expect(screen.getByRole("alertdialog")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Keep current type" }));
     expect(screen.getByLabelText("Option A")).toHaveValue("Keep this answer");
-    fireEvent.mouseDown(screen.getByRole("tab", { name: "Number" }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Fill in the gap" }));
     fireEvent.click(screen.getByRole("button", { name: "Change type" }));
-    expect(screen.getByLabelText("Correct answer")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Fill in the gap" })).toHaveAttribute("data-state", "active");
     expect(screen.getByLabelText("Question")).toHaveValue("Keep this question");
+  });
+  it("offers exactly the three supported question types", () => {
+    render(<Harness answered />);
+    fireEvent.click(screen.getByRole("button", { name: "Expand question 2" }));
+    const types = screen.getByRole("tablist", { name: "Question 2 type" });
+    expect(within(types).getAllByRole("tab").map(tab => tab.textContent)).toEqual(["Options", "Fill in the gap", "True / False"]);
   });
   it("has one floating add button, fixed to the screen corner outside the page flow", () => {
     const { container } = render(<Harness />);

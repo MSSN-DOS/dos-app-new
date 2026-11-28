@@ -186,7 +186,7 @@ export async function readWeeklyReadiness(page = 1, pageSize = 10, now = new Dat
       const [sourceCounts] = await db
         .select({
           quizzes: sql<number>`count(distinct ${quizzes.id})::int`,
-          questions: sql<number>`count(distinct case when ${questions.status} = 'published' and ${questions.questionType} <> 'essay' then ${questions.id} end)::int`,
+          questions: sql<number>`count(distinct case when ${questions.status} = 'published' and ${questions.questionType} in ('options', 'fill_in_gap') then ${questions.id} end)::int`,
         })
         .from(quizzes)
         .leftJoin(quizQuestions, eq(quizQuestions.quizId, quizzes.id))
@@ -198,11 +198,11 @@ export async function readWeeklyReadiness(page = 1, pageSize = 10, now = new Dat
             eq(quizzes.status, "published"),
             gte(
               sql`coalesce(${quizzes.publishedAt}, ${quizzes.createdAt})`,
-              window.sourceStart,
+              window.sourceStart.toISOString(),
             ),
             lt(
               sql`coalesce(${quizzes.publishedAt}, ${quizzes.createdAt})`,
-              window.sourceEnd,
+              window.sourceEnd.toISOString(),
             ),
           ),
         );
@@ -368,7 +368,7 @@ async function generateCourse(
             eq(quizzes.automaticWeekly, false),
             lt(
               sql`coalesce(${quizzes.publishedAt}, ${quizzes.createdAt})`,
-              window.sourceEnd,
+              window.sourceEnd.toISOString(),
             ),
           ),
         )
@@ -420,7 +420,7 @@ async function generateCourse(
           ? passageRows.find((p) => p.id === q.passageId)
           : undefined;
         if (
-          q.questionType === "essay" ||
+          !["options", "fill_in_gap"].includes(q.questionType) ||
           (q.passageId &&
             (!passage ||
               !builderPassagePublishSchema.safeParse({
