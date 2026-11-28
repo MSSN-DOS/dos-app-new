@@ -463,3 +463,7 @@ release status table. Neither migration is applied automatically to production.
 ### Question types amendment (2026-11-28)
 
 New quiz questions are limited to Options (single correct answer), Fill in the gap, and True / False. True / False remains the fixed two-option preset. Creation, type switching, bulk controls, bank import and weekly generation follow this restriction. Existing other question types remain readable and retain their stored answers; no destructive migration or automatic conversion.
+
+### Minimal editor actions amendment (2026-11-28)
+
+The action bar contains only Bold, Italic, Underline, ordered list, unordered list, quote, fx, image and fullscreen zoom. fx toggles the math/science panel with Maths selected on each opening and never inserts an equation by itself. Templates and symbols stay inside the panel. Options use a compact row: letter, answer radio, rich content and delete action. Option editors share the contextual toolbar and retain formula/image support.

@@ -386,13 +386,13 @@ function QuestionCard({
                   {(q.options ?? []).map((option, index) => (
                     <div
                       key={index}
-                      className="space-y-2 rounded-xl border border-line bg-canvas p-3"
+                      className={`flex min-w-0 items-center gap-1 rounded-lg border px-1 py-1 ${option.isCorrect ? "border-brand/50 bg-brand/5" : "border-line bg-canvas"}`}
                     >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-base font-semibold text-ink">
+                      <div className="flex shrink-0 items-center">
+                        <span className="w-6 text-center text-sm font-medium text-sub">
                           {String.fromCharCode(65 + index)}
                         </span>
-                        <label className="flex min-h-11 cursor-pointer items-center gap-2 text-base text-ink">
+                        <label className="flex min-h-11 cursor-pointer items-center text-base text-ink">
                           <span className="flex size-11 items-center justify-center">
                             {q.questionType === "multi_answer" ? (
                               <Checkbox
@@ -415,8 +415,32 @@ function QuestionCard({
                               />
                             )}
                           </span>
-                          Select as answer
                         </label>
+                      </div>
+                      <div className="min-w-0 flex-1">
+                      {typeLabel === "True / False" ? (
+                        <p className="text-base text-ink">
+                          {index === 0 ? "True" : "False"}
+                        </p>
+                      ) : (
+                        <RichTextEditor
+                          compact
+                          placeholder={`Option ${String.fromCharCode(65 + index)}`}
+                          id={`${prefix}-option-${index}`}
+                          label={`Option ${String.fromCharCode(65 + index)}`}
+                          value={option.optionText}
+                          readOnly={readOnly}
+                          onChange={(optionText) =>
+                            update({
+                              options: q.options?.map((o, i) =>
+                                i === index ? { ...o, optionText } : o,
+                              ),
+                            })
+                          }
+                          uploadImage={uploadImage}
+                        />
+                      )}
+                      </div>
                         {typeLabel !== "True / False" && (q.options?.length ?? 0) > 2 && (
                           <Button
                             type="button"
@@ -432,27 +456,6 @@ function QuestionCard({
                             <Trash2 className="size-4" />
                           </Button>
                         )}
-                      </div>
-                      {typeLabel === "True / False" ? (
-                        <p className="text-base text-ink">
-                          {index === 0 ? "True" : "False"}
-                        </p>
-                      ) : (
-                        <RichTextEditor
-                          id={`${prefix}-option-${index}`}
-                          label={`Option ${String.fromCharCode(65 + index)}`}
-                          value={option.optionText}
-                          readOnly={readOnly}
-                          onChange={(optionText) =>
-                            update({
-                              options: q.options?.map((o, i) =>
-                                i === index ? { ...o, optionText } : o,
-                              ),
-                            })
-                          }
-                          uploadImage={uploadImage}
-                        />
-                      )}
                     </div>
                   ))}
                 </RadioGroup>

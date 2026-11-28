@@ -7,16 +7,9 @@ import {
   Bold,
   Italic,
   Underline,
-  Strikethrough,
-  Highlighter,
-  Subscript,
-  Superscript,
   ListOrdered,
   List,
-  Code,
   Quote,
-  Minus,
-  Sigma,
   ImagePlus,
   Maximize,
   Minimize,
@@ -60,6 +53,7 @@ export interface RichTextEditorProps {
   gapAnswers?: string[];
   placeholder?: string;
   clickToEdit?: boolean;
+  compact?: boolean;
   uploadImage?: QuizImageUploader;
   readOnly?: boolean;
 }
@@ -72,6 +66,7 @@ export function RichTextEditor({
   onChange,
   placeholder = "Click to edit",
   clickToEdit = true,
+  compact = false,
   uploadImage,
   gapAnswers,
   readOnly = false,
@@ -98,7 +93,7 @@ export function RichTextEditor({
         role: "textbox",
         "aria-label": label,
         "aria-multiline": "true",
-        class: "dos-rich-text min-h-32 p-3 text-base focus:outline-none",
+        class: compact ? "dos-rich-text min-h-11 px-2 py-2 text-base focus:outline-none" : "dos-rich-text min-h-32 p-3 text-base focus:outline-none",
       },
       handlePaste: (_view, event) => {
         const item = Array.from(event.clipboardData?.items ?? []).find((entry) =>
@@ -250,38 +245,6 @@ export function RichTextEditor({
       },
     },
     {
-      label: "Strikethrough",
-      icon: Strikethrough,
-      mark: "strike",
-      run: () => {
-        editor?.chain().focus().toggleStrike().run();
-      },
-    },
-    {
-      label: "Highlight",
-      icon: Highlighter,
-      mark: "highlight",
-      run: () => {
-        editor?.chain().focus().toggleHighlight().run();
-      },
-    },
-    {
-      label: "Subscript",
-      icon: Subscript,
-      mark: "subscript",
-      run: () => {
-        editor?.chain().focus().toggleSubscript().run();
-      },
-    },
-    {
-      label: "Superscript",
-      icon: Superscript,
-      mark: "superscript",
-      run: () => {
-        editor?.chain().focus().toggleSuperscript().run();
-      },
-    },
-    {
       label: "Numbered list",
       icon: ListOrdered,
       mark: "orderedList",
@@ -298,14 +261,6 @@ export function RichTextEditor({
       },
     },
     {
-      label: "Code",
-      icon: Code,
-      mark: "code",
-      run: () => {
-        editor?.chain().focus().toggleCode().run();
-      },
-    },
-    {
       label: "Blockquote",
       icon: Quote,
       mark: "blockquote",
@@ -313,26 +268,12 @@ export function RichTextEditor({
         editor?.chain().focus().toggleBlockquote().run();
       },
     },
-    {
-      label: "Horizontal rule",
-      icon: Minus,
-      run: () => {
-        editor?.chain().focus().setHorizontalRule().run();
-      },
-    },
-    {
-      label: "Insert equation",
-      icon: Sigma,
-      run: () => {
-        setMathPanel(true);
-        insertMath("\\placeholder{}");
-      },
-    },
   ];
   const content = (expanded: boolean) => (
     <div
       className={cn(
-        "min-w-0 overflow-hidden rounded-lg border bg-background text-foreground focus-within:ring-2 focus-within:ring-ring/50",
+        "min-w-0 overflow-hidden rounded-lg bg-background text-foreground focus-within:ring-2 focus-within:ring-ring/50",
+        !compact && "border",
         expanded && "flex min-h-0 flex-1 flex-col",
       )}
     >
@@ -341,7 +282,7 @@ export function RichTextEditor({
           <div
             role="group"
             aria-label={`${label} formatting`}
-            className="flex flex-wrap gap-1 border-b bg-muted p-1"
+            className="flex flex-wrap items-center gap-0 rounded-t-lg border-b border-line bg-canvas p-1"
           >
             {actions.map(({ label: actionLabel, icon: Icon, mark, run }) => (
               <Button
@@ -362,45 +303,17 @@ export function RichTextEditor({
                 <Icon className="size-4" aria-hidden="true" />
               </Button>
             ))}
-            {gapAnswers && (
-              <Button
-                type="button"
-                variant="ghost"
-                className="size-11 p-0 text-base"
-                aria-label="Insert gap"
-                title="Insert gap"
-                onMouseDown={(event) => event.preventDefault()}
-                onPointerDown={(event) => event.preventDefault()}
-                onClick={() => {
-                  editor
-                    ?.chain()
-                    .focus()
-                    .insertContent({ type: "inlineGap", attrs: { answer: "" } })
-                    .run();
-                  requestAnimationFrame(() => {
-                    const inputs = document
-                      .getElementById(id)
-                      ?.querySelectorAll<HTMLInputElement>(
-                        'input[aria-label="Accepted gap answer"]',
-                      );
-                    inputs?.[inputs.length - 1]?.focus();
-                  });
-                }}
-              >
-                [ ]
-              </Button>
-            )}
             <Button
               type="button"
               variant="ghost"
-              className="min-h-11 px-3 text-base"
-              aria-label="Science templates"
+              className="size-11 shrink-0 p-0 font-serif text-lg italic"
+              aria-label="Math and science"
+              title="Math and science"
               aria-expanded={mathPanel}
               onMouseDown={(event) => event.preventDefault()}
-              onPointerDown={(event) => event.preventDefault()}
-              onClick={() => setMathPanel(!mathPanel)}
+              onClick={() => { setPalette("math"); setMathPanel(!mathPanel); }}
             >
-              Math / science
+              fx
             </Button>
             <Button
               type="button"
@@ -541,7 +454,10 @@ export function RichTextEditor({
           {error}
         </p>
       )}
-      {clickToEdit && !expanded && (
+      {gapAnswers && !readOnly && (
+        <Button type="button" variant="ghost" className="min-h-11 text-base" onMouseDown={event => event.preventDefault()} onClick={() => { editor?.chain().focus().insertContent({ type: "inlineGap", attrs: { answer: "" } }).run(); }}>Insert gap [ ]</Button>
+      )}
+      {clickToEdit && !compact && !expanded && (
         <div className="border-t p-1">
           <Button
             type="button"
@@ -564,7 +480,7 @@ export function RichTextEditor({
         if (editing || fullscreen) toolbar?.activate(id);
       }}
     >
-      <Label htmlFor={editing ? id : `${id}-edit`}>{label}</Label>
+      <Label className={compact ? "sr-only" : undefined} htmlFor={editing ? id : `${id}-edit`}>{label}</Label>
       {!fullscreen &&
         (editing ? (
           content(false)
@@ -573,7 +489,7 @@ export function RichTextEditor({
             id={`${id}-edit`}
             type="button"
             variant="outline"
-            className="h-auto min-h-24 w-full justify-start whitespace-normal p-3 text-left text-base"
+            className={cn("h-auto w-full justify-start whitespace-normal text-left text-base", compact ? "min-h-11 border-0 bg-transparent px-2 py-2 shadow-none" : "min-h-24 p-3")}
             aria-label={`Edit ${label}`}
             onClick={() => {
               if (!readOnly) setEditing(true);

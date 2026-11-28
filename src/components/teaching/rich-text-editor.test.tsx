@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { RichTextEditor } from "./rich-text-editor";
 
@@ -145,5 +145,21 @@ describe("controlled editor persistence and locking", () => {
       expect(screen.getByLabelText("Accepted gap answer")).toHaveValue("two"),
     );
     expect(changed).not.toHaveBeenCalled();
+  });
+});
+
+describe("minimal editor toolbar", () => {
+  it("exposes only the nine approved actions and opens maths without inserting a formula", async () => {
+    render(<RichTextEditor id="minimal" label="Question" value="<p>Question text</p>" onChange={vi.fn()} clickToEdit={false} />);
+    const bar = screen.getByRole("group", { name: "Question formatting" });
+    expect(within(bar).getAllByRole("button").map(button => button.getAttribute("aria-label"))).toEqual(["Bold", "Italic", "Underline", "Numbered list", "Bullet list", "Blockquote", "Math and science", "Insert image", "Edit in fullscreen"]);
+    expect(screen.queryByRole("tab", { name: /^math$/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Math and science" }));
+    expect(screen.getByRole("tab", { name: /^math$/ })).toHaveAttribute("aria-selected", "true");
+    expect(document.querySelector(".dos-math-node")).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: /^chemistry$/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Math and science" }));
+    fireEvent.click(screen.getByRole("button", { name: "Math and science" }));
+    expect(screen.getByRole("tab", { name: /^math$/ })).toHaveAttribute("aria-selected", "true");
   });
 });

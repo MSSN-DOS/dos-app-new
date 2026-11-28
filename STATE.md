@@ -563,3 +563,5 @@ Board request (2026-11-15): port the three loading states from the supplied refe
 - Desktop list/editor/student preview captured. P20-6 remains open for mobile geometry and complete keyboard interaction sign-off.
 
 - Follow-up validation: 112 tests across 9 affected-section files pass; typecheck, scoped lint and production build pass. No production writes or merge.
+
+- [x] P20 editor follow-up: nine-action toolbar, fx panel defaults to Maths without implicit insertion, and compact inline option rows. Desktop browser verified panel defaults and editable answer rows. Mobile visual verification remains open.
