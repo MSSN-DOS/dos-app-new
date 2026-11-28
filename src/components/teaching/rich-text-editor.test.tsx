@@ -1,0 +1,149 @@
+import { useState } from "react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { RichTextEditor } from "./rich-text-editor";
+
+vi.mock("mathlive", () => {
+  class MathfieldElement extends HTMLElement {
+    value = "";
+    position = 0;
+    readOnly = false;
+    mathVirtualKeyboardPolicy = "manual";
+    menuItems = [];
+    smartFence = true;
+    static fontsDirectory: string | null = "";
+    static soundsDirectory: string | null = "";
+    setValue(value: string) {
+      this.value = value;
+    }
+    hasFocus() {
+      return document.activeElement === this;
+    }
+    constructor() {
+      super();
+      this.tabIndex = 0;
+    }
+  }
+  customElements.define("controlled-math-field", MathfieldElement);
+  return { MathfieldElement };
+});
+beforeAll(() => {
+  Object.defineProperty(Range.prototype, "getClientRects", {
+    configurable: true,
+    value: () => [],
+  });
+  Object.defineProperty(Range.prototype, "getBoundingClientRect", {
+    configurable: true,
+    value: () => new DOMRect(),
+  });
+});
+afterEach(() => {
+  cleanup();
+  Reflect.deleteProperty(window, "mathVirtualKeyboard");
+});
+const source = '<p>Value <span data-type="inline-math" data-latex="x^2"></span></p>';
+function ControlledEditor() {
+  const [value, setValue] = useState(source);
+  const [revision, setRevision] = useState(0);
+  const [locked, setLocked] = useState(false);
+  return (
+    <>
+      <button onClick={() => setRevision(revision + 1)}>Save response {revision}</button>
+      <button onClick={() => setLocked(true)}>Lock</button>
+      <output data-testid="stored">{value}</output>
+      <RichTextEditor
+        id="controlled-question"
+        label="Question"
+        value={value}
+        onChange={setValue}
+        clickToEdit={false}
+        readOnly={locked}
+      />
+    </>
+  );
+}
+async function activeField() {
+  await waitFor(() => expect(document.querySelector(".dos-math-node")).not.toBeNull());
+  fireEvent.click(document.querySelector(".dos-math-node")!);
+  await waitFor(() =>
+    expect(document.querySelector("controlled-math-field")).not.toBeNull(),
+  );
+  return document.querySelector("controlled-math-field") as HTMLElement & {
+    value: string;
+    position: number;
+    readOnly: boolean;
+  };
+}
+describe("controlled editor persistence and locking", () => {
+  it("keeps an active formula and caret through parent echoes and autosave rerenders", async () => {
+    render(<ControlledEditor />);
+    const field = await activeField();
+    field.position = 3;
+    field.value = "x^{23}";
+    act(() => {
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId("stored").textContent).toContain('data-latex="x^{23}"'),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save response 0" }));
+    expect(document.querySelector("controlled-math-field")).toBe(field);
+    expect(field.hidden).toBe(false);
+    expect(field.position).toBe(3);
+    expect(field.value).toBe("x^{23}");
+  });
+  it("locks an already active MathLive field and ignores late input", async () => {
+    render(<ControlledEditor />);
+    const field = await activeField();
+    fireEvent.click(screen.getByRole("button", { name: "Lock" }));
+    await waitFor(() => expect(field.hidden).toBe(true));
+    expect(field.readOnly).toBe(true);
+    field.value = "changed after locking";
+    act(() => {
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(screen.getByTestId("stored").textContent).toContain('data-latex="x^2"');
+    expect(screen.getByTestId("stored").textContent).not.toContain(
+      "changed after locking",
+    );
+  });
+  it("keeps the mobile keyboard inside fullscreen and Escape returns to text first", async () => {
+    const keyboard = { container: null as HTMLElement | null, hide: vi.fn() };
+    Object.defineProperty(window, "mathVirtualKeyboard", {
+      configurable: true,
+      value: keyboard,
+    });
+    render(<ControlledEditor />);
+    await waitFor(() => expect(document.querySelector(".dos-math-node")).not.toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Edit in fullscreen" }));
+    const dialog = screen.getByRole("dialog");
+    const field = await activeField();
+    expect(dialog.contains(field)).toBe(true);
+    expect(keyboard.container).toBe(dialog);
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(field.hidden).toBe(true);
+    expect(screen.getByRole("dialog")).toBe(dialog);
+    expect(keyboard.container).toBeNull();
+    expect(keyboard.hide).toHaveBeenCalled();
+  });
+  it("applies externally restored gap answers even when question HTML is unchanged", async () => {
+    const changed = vi.fn();
+    const props = {
+      id: "gap-question",
+      label: "Question",
+      value: "<p>Value [gap]</p>",
+      onChange: changed,
+      clickToEdit: false,
+    };
+    const { rerender } = render(<RichTextEditor {...props} gapAnswers={["one"]} />);
+    await waitFor(() =>
+      expect(screen.getByLabelText("Accepted gap answer")).toHaveValue("one"),
+    );
+    changed.mockClear();
+    rerender(<RichTextEditor {...props} gapAnswers={["two"]} />);
+    await waitFor(() =>
+      expect(screen.getByLabelText("Accepted gap answer")).toHaveValue("two"),
+    );
+    expect(changed).not.toHaveBeenCalled();
+  });
+});

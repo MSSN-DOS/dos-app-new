@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { richTextMathIssue } from "@/lib/quizzes/math-validation";
 
 import { RICH_TEXT_MAX_LENGTH, nullableId, requiredRichTextSchema } from "./primitives";
 import { quizDetailsSchema } from "./quiz-details";
@@ -149,6 +150,10 @@ export const quizPublishPayloadSchema = z
     settings: quizSettingsPublishSchema.default(initialQuizSettings),
   })
   .superRefine((data, ctx) => {
+    for (const key of ["description", "instructions"] as const) {
+      const issue = data.details[key] ? richTextMathIssue(data.details[key]) : null;
+      if (issue) ctx.addIssue({ code: "custom", path: ["details", key], message: issue });
+    }
     const keys = new Set(data.passages.map((p) => p.clientKey));
     data.questions.forEach((q, index) => {
       if (q.passageKey && !keys.has(q.passageKey)) {

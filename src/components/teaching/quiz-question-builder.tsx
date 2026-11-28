@@ -191,6 +191,7 @@ function QuestionCard({
 }) {
   const open = expanded;
   const [more, setMore] = useState(false);
+  const [pendingType, setPendingType] = useState<QuestionPreset | null>(null);
   const q = question;
   const prefix = `question-${q.clientKey}`;
   const update = (patch: Partial<BuilderQuestion>) => onChange({ ...q, ...patch });
@@ -203,13 +204,24 @@ function QuestionCard({
         </p>
       ));
   const typeLabel = questionTypeLabel(q);
+  const applyType = (type: QuestionPreset) => {
+    const next = newBuilderQuestion(type, q.clientKey, q.passageKey ?? null);
+    update({
+      ...next,
+      id: q.id,
+      bodyRichText: q.bodyRichText,
+      marks: q.marks,
+      reasonRichText: q.reasonRichText,
+    });
+    setPendingType(null);
+  };
   return (
     <Collapsible
       open={open}
       onOpenChange={onExpandedChange}
       id={prefix}
       className={
-        "overflow-hidden rounded-xl border bg-panel " +
+        "overflow-hidden rounded-2xl border bg-panel " +
         (open ? "border-brand/40" : "border-line")
       }
     >
@@ -278,24 +290,18 @@ function QuestionCard({
                   type === "true_false" ||
                   type === "essay"
                 ) {
-                  const next = newBuilderQuestion(
-                    type,
-                    q.clientKey,
-                    q.passageKey ?? null,
-                  );
-                  update({
-                    ...next,
-                    id: q.id,
-                    bodyRichText: q.bodyRichText,
-                    marks: q.marks,
-                    reasonRichText: q.reasonRichText,
-                  });
+                  const hasAnswer =
+                    q.options?.some((o) => o.optionText.trim() || o.isCorrect) ||
+                    q.blanks?.some((b) => b.acceptedAnswer.trim()) ||
+                    q.numericAnswer != null;
+                  if (hasAnswer) setPendingType(type);
+                  else applyType(type);
                 }
               }}
             >
               <TabsList
                 aria-label={`Question ${number} type`}
-                className="flex min-h-12 w-full min-w-0 [&_button]:flex-1"
+                className="grid h-auto min-h-12 w-full min-w-0 grid-cols-3 gap-1 sm:grid-cols-6"
               >
                 {(
                   [
@@ -320,47 +326,18 @@ function QuestionCard({
                         essay: "Essay",
                       }[type]
                     }
-                    className="min-h-11 min-w-0 px-1 text-base"
+                    className="min-h-11 min-w-0 whitespace-normal px-2 text-base"
                   >
-                    <span
-                      className={
-                        (type === "true_false" && typeLabel === "True / False") ||
-                        type === q.questionType
-                          ? ""
-                          : "sr-only sm:not-sr-only"
-                      }
-                    >
+                    {
                       {
-                        {
-                          options: "Choice",
-                          multi_answer: "Multi",
-                          fill_in_gap: "Gap",
-                          numeric: "Number",
-                          true_false: "T/F",
-                          essay: "Essay",
-                        }[type]
-                      }
-                    </span>
-                    <span
-                      aria-hidden="true"
-                      className={
-                        (type === "true_false" && typeLabel === "True / False") ||
-                        type === q.questionType
-                          ? "hidden"
-                          : "sm:hidden"
-                      }
-                    >
-                      {
-                        {
-                          options: "A",
-                          multi_answer: "✓",
-                          fill_in_gap: "[ ]",
-                          numeric: "#",
-                          true_false: "T/F",
-                          essay: "E",
-                        }[type]
-                      }
-                    </span>
+                        options: "Choice",
+                        multi_answer: "Multi-answer",
+                        fill_in_gap: "Gap",
+                        numeric: "Number",
+                        true_false: "True / False",
+                        essay: "Essay",
+                      }[type]
+                    }
                   </TabsTrigger>
                 ))}
               </TabsList>
@@ -665,6 +642,29 @@ function QuestionCard({
           </fieldset>
         </RichTextToolbarProvider>
       </CollapsibleContent>
+      <AlertDialog
+        open={pendingType !== null}
+        onOpenChange={(open) => !open && setPendingType(null)}
+      >
+        <AlertDialogContent className="border-line bg-panel text-ink">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Change question type?</AlertDialogTitle>
+            <AlertDialogDescription className="text-base text-sub">
+              Your question text and explanation stay. The current options and accepted
+              answers will be replaced.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="min-h-11">Keep current type</AlertDialogCancel>
+            <AlertDialogAction
+              className="min-h-11"
+              onClick={() => pendingType && applyType(pendingType)}
+            >
+              Change type
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       {!open && errors.length > 0 && (
         <p role="alert" className="p-3 text-base text-ruby">
           {errors.length} publishing issue{errors.length === 1 ? "" : "s"}. Expand to
@@ -810,7 +810,13 @@ export function QuizQuestionBuilder({
     <QuestionCard
       question={q}
       expanded={expandedKey === q.clientKey}
-      onExpandedChange={(open) => setExpandedKey(open ? q.clientKey : null)}
+      onExpandedChange={(open) => {
+        setExpandedKey(open ? q.clientKey : null);
+        if (open)
+          setAnnouncement(
+            `Editing question ${flat.findIndex((item) => item.clientKey === q.clientKey) + 1}.`,
+          );
+      }}
       readOnly={readOnly}
       number={flat.findIndex((s) => s.clientKey === q.clientKey) + 1}
       handle={handle}

@@ -267,3 +267,40 @@ empty-pool behaviour require confirmation before implementation.
 - Multi-select options questions
 - Partial credit on multi-blank fill-in-the-gap
 - Any payment/subscription flow
+
+## Phase 20 — Quiz Studio integration (2026-11-28)
+
+User-approved scope: integrate DOS-Quiz-Studio (1).html into the existing app,
+using DOS tokens and shared components. Preserve authenticated persistence and
+all published/attempted locks. This phase does not implement Saturday generation.
+
+- P20-1 Management and create: simplify list/create layout and retain all actions,
+  loading/error/empty states and Topic defaults.
+- P20-2 Authoring: responsive header, readable question cards, safe type changes,
+  outline navigation and contextual review without overwhelming phone screens.
+- P20-3 Maths: MathLive visual editing inside Tiptap, arrow entry/exit, mobile
+  keyboard, chemistry support and compatible LaTeX serialization.
+- P20-4 Preview/live: consistent responsive question rendering, answer controls,
+  passage/navigation behaviour and held-score protection.
+- P20-5 Draft scope: atomic owner-authorized prepublish course/topic changes,
+  preserving questions and blocking revisions/published/ever-attempted content.
+- P20-6 Verification: tests only for changed components/helpers/endpoints;
+  typecheck, targeted lint, production build and mobile/desktop visual review.
+
+## Phase 21 — Automatic Saturday course quizzes (2026-11-28)
+
+User explicitly requested implementation alongside Quiz Studio. Generate eligible
+current-session/active-semester course quizzes for Saturday 00:00 Africa/Lagos.
+Published manual quizzes win; manual drafts remain untouched. Source published
+topic questions from the preceding week, supplement/fall back to historical
+published objective questions. Target up to 50 questions, never duplicate or
+publish empty content. Keep passage relationships and private image security.
+
+- P21-1 Idempotent generation, per-course isolation, publication provenance and
+  actionable readiness/fallback/missing/error state with generated migration.
+- P21-2 Persist per-attempt sampled question IDs, stable resume and server-side
+  grading restricted to the selected set. Manual quizzes keep existing behaviour.
+- P21-3 CRON_SECRET-authenticated scheduler and admin-authenticated readiness/run
+  endpoints; add a paginated readiness table to existing Score Release.
+- P21-4 Focused endpoint/component/selection/grading tests, typecheck, lint, build.
+  Document deployment secret and migration prerequisites; do not apply production DB.

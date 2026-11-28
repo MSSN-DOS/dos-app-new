@@ -8,7 +8,7 @@ import {
   GraduationCap,
   Layers,
   RefreshCw,
-  Sparkles,
+  BookOpen,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
@@ -49,8 +49,7 @@ function FieldLabel({ htmlFor, children }: { htmlFor: string; children: ReactNod
   return (
     <label
       htmlFor={htmlFor}
-      className="mb-1.5 block text-[11px] font-bold uppercase tracking-[0.08em] text-faint"
-      style={MONO}
+      className="mb-2 block text-base font-medium text-ink sm:text-sm"
     >
       {children}
     </label>
@@ -59,12 +58,7 @@ function FieldLabel({ htmlFor, children }: { htmlFor: string; children: ReactNod
 
 function GroupLabel({ children }: { children: ReactNode }) {
   return (
-    <p
-      className="mb-1.5 block text-[11px] font-bold uppercase tracking-[0.08em] text-faint"
-      style={MONO}
-    >
-      {children}
-    </p>
+    <p className="mb-2 block text-base font-medium text-ink sm:text-sm">{children}</p>
   );
 }
 
@@ -95,6 +89,7 @@ function Segmented<T extends string>({
             type="button"
             role="radio"
             aria-checked={active}
+            tabIndex={active ? 0 : -1}
             onClick={() => onChange(o.value)}
             onKeyDown={(event) => {
               const step =
@@ -120,7 +115,7 @@ function Segmented<T extends string>({
               if (nextOption) onChange(nextOption.value);
             }}
             className={cn(
-              "flex min-h-11 min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg px-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand",
+              "flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-2 py-2 text-base font-semibold sm:text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand",
               active
                 ? "border border-line bg-panel text-brand shadow-sm"
                 : "border border-transparent text-sub hover:text-ink",
@@ -131,9 +126,7 @@ function Segmented<T extends string>({
               {o.label}
             </span>
             {o.hint ? (
-              <span className="hidden text-[11px] font-normal text-faint md:block">
-                {o.hint}
-              </span>
+              <span className="text-xs font-normal text-sub">{o.hint}</span>
             ) : null}
           </button>
         );
@@ -207,15 +200,10 @@ export function NewQuizForm({
   const parsedCreate = quizCreateSchema.safeParse(createPayload);
   const weekOk = isSaturday(weekStart);
   const ready =
-    !subjectsPending && !subjectsError && !topicsQuery.isError && parsedCreate.success;
-
-  const selectedCourse = courses.find((course) => String(course.id) === courseId);
-  const selectedSubject = jambSubjects.find(
-    (subject) => String(subject.id) === subjectId,
-  );
-  const selectedTopic = (topicsQuery.data ?? []).find(
-    (topic) => String(topic.id) === topicId,
-  );
+    !subjectsPending &&
+    !subjectsError &&
+    !(quizType === "topic" && topicsQuery.isError) &&
+    parsedCreate.success;
 
   function changeQuizType(next: QuizType) {
     setQuizType(next);
@@ -259,32 +247,16 @@ export function NewQuizForm({
         if (ready && !createMutation.isPending) submit();
       }}
     >
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 pb-4 pt-1 md:px-6">
-        <section
-          className="space-y-4 rounded-2xl border border-line bg-canvas/55 p-3.5 md:p-4"
-          aria-labelledby="quiz-basics-heading"
-        >
-          <div className="flex items-center gap-2">
-            <span className="grid size-6 place-items-center rounded-md bg-ink text-[11px] font-bold tabular-nums text-canvas">
-              1
-            </span>
-            <div>
-              <h3 id="quiz-basics-heading" className="text-sm font-semibold text-ink">
-                Quiz basics
-              </h3>
-              <p className="text-xs text-faint">
-                Give the draft a name and choose its format.
-              </p>
-            </div>
-          </div>
+      <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-4 py-5 sm:px-6">
+        <section className="space-y-4" aria-labelledby="quiz-basics-heading">
+          <h3 id="quiz-basics-heading" className="sr-only">
+            Quiz basics
+          </h3>
 
           <div>
             <div className="flex items-end justify-between gap-3">
               <FieldLabel htmlFor="new-quiz-title">Title</FieldLabel>
-              <span
-                className="mb-1.5 shrink-0 text-[11px] tabular-nums text-faint"
-                style={MONO}
-              >
+              <span className="mb-2 shrink-0 text-xs tabular-nums text-sub" style={MONO}>
                 {title.length}/200
               </span>
             </div>
@@ -297,9 +269,7 @@ export function NewQuizForm({
                 setTitle(e.target.value);
                 setError("");
               }}
-              placeholder={
-                quizType === "topic" ? "e.g. Rolling basics" : "e.g. MAT 101 · Week 4"
-              }
+              placeholder={quizType === "topic" ? "Quiz title" : "Weekly quiz title"}
               className="min-h-11 rounded-xl border-line bg-panel text-base text-ink placeholder:text-faint md:text-sm"
             />
           </div>
@@ -312,37 +282,26 @@ export function NewQuizForm({
               onChange={changeQuizType}
               options={[
                 {
-                  value: "course",
-                  label: "Course",
-                  icon: <GraduationCap className="size-4" />,
-                  hint: "Weekly · official score",
-                },
-                {
                   value: "topic",
                   label: "Topic",
                   icon: <Layers className="size-4" />,
-                  hint: "Ad-hoc · practice",
+                  hint: "Practice",
+                },
+                {
+                  value: "course",
+                  label: "Course",
+                  icon: <GraduationCap className="size-4" />,
+                  hint: "Weekly assessment",
                 },
               ]}
             />
           </div>
         </section>
 
-        <section
-          className="space-y-4 rounded-2xl border border-line bg-canvas/55 p-3.5 md:p-4"
-          aria-labelledby="quiz-placement-heading"
-        >
-          <div className="flex items-center gap-2">
-            <span className="grid size-6 place-items-center rounded-md bg-ink text-[11px] font-bold tabular-nums text-canvas">
-              2
-            </span>
-            <div>
-              <h3 id="quiz-placement-heading" className="text-sm font-semibold text-ink">
-                Scope &amp; schedule
-              </h3>
-              <p className="text-xs text-faint">Place it in the right academic track.</p>
-            </div>
-          </div>
+        <section className="space-y-4" aria-labelledby="quiz-placement-heading">
+          <h3 id="quiz-placement-heading" className="sr-only">
+            Scope and schedule
+          </h3>
 
           {quizType === "course" ? (
             <div>
@@ -361,26 +320,13 @@ export function NewQuizForm({
                   {
                     value: "jamb",
                     label: "Aspirants",
-                    icon: <Sparkles className="size-4" />,
+                    icon: <BookOpen className="size-4" />,
                     hint: "JAMB subject",
                   },
                 ]}
               />
             </div>
-          ) : (
-            <div className="flex items-start gap-3 rounded-xl border border-brand/25 bg-brand/10 p-3">
-              <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-panel text-brand">
-                <BookOpenCheck className="size-4" />
-              </span>
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-ink">Course topic</p>
-                <p className="text-xs leading-relaxed text-sub">
-                  Topic quizzes are course-scoped practice, so JAMB subjects are not
-                  offered here.
-                </p>
-              </div>
-            </div>
-          )}
+          ) : null}
 
           {subjectsPending ? (
             <div
@@ -445,7 +391,7 @@ export function NewQuizForm({
                 </SelectContent>
               </Select>
               {courses.length === 0 ? (
-                <p className="mt-1.5 text-xs text-faint">
+                <p className="mt-1.5 text-base text-sub sm:text-sm">
                   No course is available for quiz authoring yet.
                 </p>
               ) : null}
@@ -487,7 +433,7 @@ export function NewQuizForm({
                 </SelectContent>
               </Select>
               {jambSubjects.length === 0 ? (
-                <p className="mt-1.5 text-xs text-faint">
+                <p className="mt-1.5 text-base text-sub sm:text-sm">
                   No JAMB subject is available for quiz authoring yet.
                 </p>
               ) : null}
@@ -542,7 +488,7 @@ export function NewQuizForm({
                 </SelectContent>
               </Select>
               {courseId !== "" && topicsQuery.isPending ? (
-                <p role="status" className="mt-1.5 text-xs text-faint">
+                <p role="status" className="mt-1.5 text-base text-sub sm:text-sm">
                   Loading topics for this course…
                 </p>
               ) : null}
@@ -567,7 +513,7 @@ export function NewQuizForm({
               !topicsQuery.isPending &&
               !topicsQuery.isError &&
               (topicsQuery.data ?? []).length === 0 ? (
-                <p className="mt-1.5 text-xs leading-relaxed text-faint">
+                <p className="mt-1.5 text-base leading-relaxed sm:text-sm text-faint">
                   This course has no topics yet. Add a topic first, then return to create
                   the quiz.
                 </p>
@@ -604,7 +550,7 @@ export function NewQuizForm({
               <p
                 id="new-quiz-week-help"
                 className={cn(
-                  "mt-1.5 text-xs leading-relaxed",
+                  "mt-1.5 text-base leading-relaxed sm:text-sm",
                   weekStart !== "" && !weekOk ? "text-ruby" : "text-faint",
                 )}
                 role={weekStart !== "" && !weekOk ? "alert" : undefined}
@@ -616,29 +562,6 @@ export function NewQuizForm({
             </div>
           )}
         </section>
-
-        <div className="flex items-start gap-3 rounded-2xl border border-dashed border-brand/30 bg-brand/10 p-3">
-          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand text-white">
-            {quizType === "course" ? (
-              <GraduationCap className="size-4" />
-            ) : (
-              <Layers className="size-4" />
-            )}
-          </span>
-          <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-ink">
-              {title.trim() || "Untitled quiz"}
-            </p>
-            <p className="mt-0.5 text-xs leading-relaxed text-sub">
-              {quizType === "course"
-                ? `${track === "course" ? (selectedCourse?.code ?? "Choose a course") : (selectedSubject?.name ?? "Choose a JAMB subject")} · Weekly official quiz`
-                : `${selectedCourse?.code ?? "Choose a course"}${selectedTopic ? ` · ${selectedTopic.title}` : " · Choose a topic"} · Practice quiz`}
-            </p>
-            <p className="mt-1 text-[11px] font-semibold text-brand">
-              Question builder opens next
-            </p>
-          </div>
-        </div>
 
         {error ? (
           <p
@@ -655,14 +578,14 @@ export function NewQuizForm({
           type="button"
           variant="ghost"
           onClick={onDone}
-          className="min-h-11 rounded-xl px-4 text-sm font-semibold text-sub hover:bg-line hover:text-ink"
+          className="min-h-11 rounded-xl px-4 text-base font-semibold sm:text-sm text-sub hover:bg-line hover:text-ink"
         >
           Cancel
         </Button>
         <Button
           type="submit"
           disabled={!ready || createMutation.isPending}
-          className="min-h-11 rounded-xl bg-brand px-5 text-sm font-semibold text-white hover:bg-brand-hover disabled:opacity-40"
+          className="min-h-11 rounded-xl bg-brand px-5 text-base font-semibold sm:text-sm text-white hover:bg-brand-hover disabled:opacity-40"
         >
           {createMutation.isPending ? (
             <>
@@ -693,35 +616,21 @@ export function NewQuizDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="fixed inset-x-0 bottom-0 top-auto flex max-h-[92dvh] w-full max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-b-none rounded-t-2xl border border-line bg-panel p-0 text-ink ring-0 [&>[data-slot=dialog-close]]:size-11 [&>[data-slot=dialog-close]]:rounded-xl md:inset-auto md:left-1/2 md:top-1/2 md:max-h-[min(90dvh,48rem)] md:max-w-[640px] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-2xl">
+      <DialogContent className="fixed inset-x-0 bottom-0 top-auto flex max-h-[92dvh] w-full max-w-none sm:max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-b-none rounded-t-2xl border border-line bg-panel p-0 text-ink ring-0 [&>[data-slot=dialog-close]]:size-11 [&>[data-slot=dialog-close]]:rounded-xl md:inset-auto md:left-1/2 md:top-1/2 md:max-h-[min(90dvh,44rem)] md:max-w-[560px] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-2xl">
         <div
           className="mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-line md:hidden"
           aria-hidden
         />
-        <DialogHeader className="mb-3 shrink-0 border-b border-line bg-canvas/65 px-4 pb-4 pr-16 pt-3 text-left md:px-6 md:pb-5 md:pt-5">
-          <div className="flex items-start gap-3">
-            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand text-white">
-              <BookOpenCheck className="size-5" />
-            </span>
-            <div className="min-w-0">
-              <p
-                className="text-[11px] font-bold uppercase tracking-[0.14em] text-brand"
-                style={MONO}
-              >
-                New quiz
-              </p>
-              <DialogTitle
-                className="mt-0.5 text-xl font-bold leading-tight tracking-tight text-ink"
-                style={SERIF}
-              >
-                Create a draft
-              </DialogTitle>
-              <DialogDescription className="mt-1 text-xs leading-relaxed text-sub">
-                Set the essentials now. Questions, settings and preview come next in the
-                builder.
-              </DialogDescription>
-            </div>
-          </div>
+        <DialogHeader className="shrink-0 border-b border-line px-4 pb-5 pr-16 pt-5 text-left sm:px-6 sm:pr-16">
+          <DialogTitle
+            className="text-2xl font-semibold tracking-tight text-ink"
+            style={SERIF}
+          >
+            New quiz
+          </DialogTitle>
+          <DialogDescription className="mt-2 text-base leading-relaxed text-sub sm:text-sm">
+            Choose where it belongs. Add your questions next.
+          </DialogDescription>
         </DialogHeader>
         <NewQuizForm basePath={basePath} onDone={() => onOpenChange(false)} />
       </DialogContent>

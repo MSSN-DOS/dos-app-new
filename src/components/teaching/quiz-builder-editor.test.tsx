@@ -104,6 +104,12 @@ beforeEach(() => {
   );
 });
 describe("quiz authoring integration", () => {
+  it("navigates from the outline to the editable question", () => {
+    mount(true);
+    expect(screen.queryByLabelText("Question")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Go to question 1" }));
+    expect(screen.getByLabelText("Question")).toHaveValue("Explain the experiment");
+  });
   it("autosaves edits made during an in-flight save using the next revision", async () => {
     let finishFirst: ((value: unknown) => void) | undefined;
     let writes = 0;

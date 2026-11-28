@@ -9,6 +9,7 @@ import {
   ArrowLeft,
   CheckCircle2,
   Eye,
+  Pencil,
   ImagePlus,
   Save,
   Printer,
@@ -37,6 +38,7 @@ import {
   type QuizPublishBlocker,
 } from "@/lib/validation/quiz-questions";
 import { quizImageUploadSchema } from "@/lib/validation/quiz-images";
+import { QuizScopeDialog, useQuizScope } from "./quiz-scope-dialog";
 import { QuizQuestionBuilder } from "./quiz-question-builder";
 import { QuizSettingsCompact } from "./quiz-settings-compact";
 import { ResultsDetailView } from "./results-detail-view";
@@ -124,6 +126,8 @@ export function QuizBuilderEditor({
   const [preview, setPreview] = useState(false);
   const [activeTab, setActiveTab] = useState("questions");
   const [bank, setBank] = useState(false);
+  const [scopeOpen, setScopeOpen] = useState(false);
+  const [scopeRevision, setScopeRevision] = useState(document.revision);
   const [bulk, setBulk] = useState(false);
   const [print, setPrint] = useState(false);
   const [unpublish, setUnpublish] = useState(false);
@@ -131,6 +135,7 @@ export function QuizBuilderEditor({
   const [deleteOpen, setDeleteOpen] = useState(false);
   const router = useRouter();
   const isAdmin = basePath.startsWith("/admin");
+  const scope = useQuizScope(document.id);
   const [focusRequest, setFocusRequest] = useState<{
     kind: "question" | "passage";
     index: number;
@@ -155,7 +160,8 @@ export function QuizBuilderEditor({
   const coverInput = useRef<HTMLInputElement>(null);
   const discardedCovers = useRef(new Set<string>());
   const published = status === "published";
-  const locked = published || hasAttempts;
+  const restoresSnapshot = hasAttempts || document.automaticWeekly;
+  const locked = published || restoresSnapshot;
   const updateDetails = (patch: Partial<QuizDraftPayloadInput["details"]>) =>
     setPayload((old) => ({ ...old, details: { ...old.details, ...patch } }));
   const uploadMutation = useMutation({
@@ -285,7 +291,7 @@ export function QuizBuilderEditor({
     setFocusRequest({ ...target, nonce: Date.now() });
   };
   const save = async (action: "draft" | "publish") => {
-    if (inFlight.current || uploadMutation.isPending || locked) return;
+    if (inFlight.current || uploadMutation.isPending || locked) return false;
     inFlight.current = true;
     setAutosavePaused(false);
     setSaveStatus("Saving…");
@@ -300,6 +306,7 @@ export function QuizBuilderEditor({
           payload: submittedPayload,
         }),
       );
+      return true;
     } catch (error) {
       setFormError(
         error instanceof Error ? error.message : "Review the highlighted fields.",
@@ -310,6 +317,7 @@ export function QuizBuilderEditor({
       });
       setAutosavePaused(true);
       setSaveStatus("Unsaved changes — review errors and retry Save draft.");
+      return false;
     } finally {
       inFlight.current = false;
       setSaveTick((tick) => tick + 1);
@@ -323,6 +331,7 @@ export function QuizBuilderEditor({
   useEffect(() => {
     if (
       locked ||
+      scopeOpen ||
       autosavePaused ||
       uploadMutation.isPending ||
       fingerprint === savedFingerprint.current
@@ -332,7 +341,14 @@ export function QuizBuilderEditor({
       if (!inFlight.current) void saveLatest.current("draft");
     }, 1500);
     return () => window.clearTimeout(timer);
-  }, [fingerprint, locked, autosavePaused, uploadMutation.isPending, saveTick]);
+  }, [
+    fingerprint,
+    locked,
+    scopeOpen,
+    autosavePaused,
+    uploadMutation.isPending,
+    saveTick,
+  ]);
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {
       if (
@@ -364,9 +380,12 @@ export function QuizBuilderEditor({
   const activeCoverUrl = payload.details.coverImagePath
     ? (imageLinks.get(payload.details.coverImagePath) ?? coverUrl)
     : null;
+  const previewQuestions = document.automaticWeekly
+    ? questions.slice(0, Math.min(50, document.questionCount))
+    : questions;
   return (
-    <div className="mx-auto min-w-0 max-w-6xl space-y-4 pb-6">
-      <header className="space-y-2">
+    <div className="mx-auto min-w-0 max-w-6xl space-y-5 pb-24">
+      <header className="space-y-3">
         <Link
           href={basePath}
           className="inline-flex min-h-11 items-center gap-2 rounded-md text-base text-sub underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -456,7 +475,7 @@ export function QuizBuilderEditor({
                 }
                 onClick={() => setPublishOpen(true)}
               >
-                {hasAttempts ? "Republish" : "Publish"}
+                {restoresSnapshot ? "Republish" : "Publish"}
                 {blockers.length > 0 && (
                   <span
                     aria-hidden
@@ -478,9 +497,40 @@ export function QuizBuilderEditor({
           </Badge>
           <span>
             {document.quizType === "course"
-              ? `Course Quiz · ${payload.questions.length} questions · Week ${document.weekStart}`
+              ? document.automaticWeekly
+                ? `Automatic Course Quiz · ${Math.min(50, document.questionCount, payload.questions.length)} per student · ${payload.questions.length} in pool`
+                : `Course Quiz · ${payload.questions.length} questions · Week ${document.weekStart}`
               : "Topic Quiz"}
           </span>
+          {scope.data?.courseLabel && (
+            <span className="min-w-0 break-words font-medium text-ink">
+              {scope.data.courseLabel}
+            </span>
+          )}
+          {scope.data?.topicLabel && (
+            <span className="min-w-0 break-words">{scope.data.topicLabel}</span>
+          )}
+          {!locked && (
+            <Button
+              type="button"
+              variant="ghost"
+              className="min-h-11 gap-2 px-2 text-base"
+              aria-label="Change course and topic"
+              disabled={saveMutation.isPending || uploadMutation.isPending}
+              onClick={async () => {
+                const dirty =
+                  draftFingerprint(latestPayload.current) !== savedFingerprint.current;
+                if (dirty && !(await save("draft"))) return;
+                if (!inFlight.current) {
+                  setScopeRevision(revision.current);
+                  setScopeOpen(true);
+                }
+              }}
+            >
+              <Pencil className="size-4" />
+              Change
+            </Button>
+          )}
           <span role="status" className="inline-flex items-center gap-2">
             <span
               aria-hidden
@@ -508,6 +558,15 @@ export function QuizBuilderEditor({
             Unpublish
           </Button>
         </div>
+      )}
+      {document.automaticWeekly && !published && (
+        <p
+          role="status"
+          className="rounded-xl border border-line bg-panel p-4 text-base text-sub"
+        >
+          This automatic quiz is unpublished. Its frozen question pool cannot be edited;
+          republish it to restore access.
+        </p>
       )}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="min-w-0 gap-4">
         <TabsList
@@ -688,11 +747,17 @@ export function QuizBuilderEditor({
             </div>
             <aside
               aria-label="Quiz summary"
-              className="order-first rounded-xl border border-line bg-panel p-4 lg:order-last lg:sticky lg:top-20"
+              className="order-first min-w-0 rounded-2xl border border-line bg-panel p-4 lg:order-last lg:sticky lg:top-20"
             >
+              <h2 className="mb-4 hidden text-base font-semibold text-ink lg:block">
+                Assessment overview
+              </h2>
               <dl className="grid grid-cols-3 gap-2 text-center">
                 {[
-                  { label: "Questions", value: questions.length },
+                  {
+                    label: document.automaticWeekly ? "Pool" : "Questions",
+                    value: questions.length,
+                  },
                   { label: "Marks", value: sumMarks(questions.map((q) => q.marks)) },
                   {
                     label: "Time",
@@ -725,13 +790,21 @@ export function QuizBuilderEditor({
                     >
                       What blocks publishing ({issues.length})
                     </h2>
-                    <div className="mt-1 max-h-56 overflow-y-auto">
+                    <div className="mt-1 hidden max-h-56 overflow-y-auto lg:block">
                       <PublishIssueList
                         issues={issues}
                         onSelect={goToIssue}
                         labelledBy="publish-blockers-heading"
                       />
                     </div>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="mt-1 min-h-11 w-full justify-start px-0 text-base lg:hidden"
+                      onClick={() => setPublishOpen(true)}
+                    >
+                      Review checklist
+                    </Button>
                   </>
                 ) : (
                   <p className="flex items-center gap-2 text-ink">
@@ -740,6 +813,42 @@ export function QuizBuilderEditor({
                   </p>
                 )}
               </div>
+              {questions.length > 0 && (
+                <nav
+                  aria-label="Question outline"
+                  className="mt-4 border-t border-line pt-4"
+                >
+                  <h3 className="mb-3 text-base font-semibold text-ink">
+                    Question outline
+                  </h3>
+                  <div className="flex max-h-44 gap-2 overflow-x-auto pb-2 lg:grid lg:grid-cols-5 lg:overflow-y-auto lg:overflow-x-hidden">
+                    {questions.map((question, index) => {
+                      const needsReview = issues.some((issue) =>
+                        issue.path.startsWith(`questions.${index}.`),
+                      );
+                      return (
+                        <Button
+                          key={question.clientKey}
+                          type="button"
+                          variant="outline"
+                          aria-label={`Go to question ${index + 1}${needsReview ? ", needs review" : ""}`}
+                          className={`size-11 shrink-0 p-0 text-base tabular-nums ${needsReview ? "border-warning/50 bg-warning/10" : "border-line"}`}
+                          onClick={() => {
+                            setActiveTab("questions");
+                            setFocusRequest({
+                              kind: "question",
+                              index,
+                              nonce: Date.now(),
+                            });
+                          }}
+                        >
+                          {index + 1}
+                        </Button>
+                      );
+                    })}
+                  </div>
+                </nav>
+              )}
               {!published && (
                 <Button
                   type="button"
@@ -868,17 +977,17 @@ export function QuizBuilderEditor({
         pending={saveMutation.isPending || lifecycle.isPending}
         onGoToIssue={goToIssue}
         summary={{
-          questions: questions.length,
-          marks: sumMarks(questions.map((q) => q.marks)),
+          questions: previewQuestions.length,
+          marks: sumMarks(previewQuestions.map((q) => q.marks)),
           time: payload.details.durationSeconds
             ? formatDurationSeconds(payload.details.durationSeconds)
             : "No limit",
           quizType: document.quizType,
-          republish: hasAttempts,
+          republish: restoresSnapshot,
         }}
         onConfirm={() => {
           setPublishOpen(false);
-          if (hasAttempts) lifecycle.mutate("republish");
+          if (restoresSnapshot) lifecycle.mutate("republish");
           else void save("publish");
         }}
       />
@@ -892,7 +1001,20 @@ export function QuizBuilderEditor({
       <QuizPrintDialog
         open={print}
         onOpenChange={setPrint}
-        payload={{ ...payload, questions, passages: visiblePassages }}
+        payload={{ ...payload, questions: previewQuestions, passages: visiblePassages }}
+      />
+      <QuizScopeDialog
+        open={scopeOpen}
+        onOpenChange={setScopeOpen}
+        quizId={document.id}
+        revision={scopeRevision}
+        onSaved={(next) => {
+          revision.current = next.revision;
+          setScopeRevision(next.revision);
+          void client.invalidateQueries({ queryKey: ["quiz-scope", document.id] });
+          void client.invalidateQueries({ queryKey: ["teacher", "quizzes"] });
+          setSaveStatus("All changes saved");
+        }}
       />
       <QuizPreview
         open={preview}
@@ -904,7 +1026,7 @@ export function QuizBuilderEditor({
             description: refreshRich(payload.details.description ?? ""),
             instructions: refreshRich(payload.details.instructions ?? ""),
           },
-          questions,
+          questions: previewQuestions,
           passages: visiblePassages,
         }}
         coverUrl={activeCoverUrl}
@@ -912,8 +1034,8 @@ export function QuizBuilderEditor({
       <QuizBankDialog
         open={bank}
         onOpenChange={setBank}
-        courseId={document.courseId}
-        jambSubjectId={document.jambSubjectId}
+        courseId={scope.data ? scope.data.courseId : document.courseId}
+        jambSubjectId={scope.data ? scope.data.jambSubjectId : document.jambSubjectId}
         quizId={document.id}
         onAdd={(questions, passages) =>
           setPayload((old) => ({

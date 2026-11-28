@@ -28,6 +28,8 @@ import {
 } from "@/lib/quizzes/images";
 import { createQuizImageSignedUrl } from "@/lib/storage/supabase-storage";
 
+import { guardCoursePublication } from "./quiz-publication";
+
 export type QuizRow = typeof quizzes.$inferSelect;
 export async function ownedQuiz(
   db: Pick<Db, "select">,
@@ -46,6 +48,11 @@ export async function editableQuiz(
   auth: AuthContext,
 ): Promise<QuizRow> {
   const quiz = await ownedQuiz(db, id, auth);
+  if (quiz.automaticWeekly)
+    throw new QuizAuthoringError(
+      409,
+      "Automatic weekly quizzes are frozen snapshots and cannot be edited",
+    );
   if (quiz.status === "published")
     throw new QuizAuthoringError(
       409,
@@ -229,7 +236,10 @@ export async function saveQuizBuilder(
 ) {
   return getDb().transaction(async (tx) => {
     const quiz = await editableQuiz(tx, id, auth);
-    if (input.action === "publish") validateQuizPublish(input.payload);
+    if (input.action === "publish") {
+      validateQuizPublish(input.payload);
+      await guardCoursePublication(tx, quiz);
+    }
     const payload = input.payload;
     const images = await tx
       .select()
@@ -284,6 +294,7 @@ export async function saveQuizBuilder(
         scheduleEnabled,
         loseFocusPolicy: focusLossPolicyFor(permitFocusLoss),
         status: input.action === "publish" ? "published" : "draft",
+        ...(input.action === "publish" ? { publishedAt: new Date() } : {}),
         unpublishedAt: null,
         builderRevision: input.revision + 1,
       })
@@ -444,17 +455,25 @@ export async function changeQuizLifecycle(
     const status = input.action === "unpublish" ? "draft" : "published";
     if (quiz.status !== from)
       throw new QuizAuthoringError(409, `This quiz is already ${status}`);
-    if (input.action === "republish") validateQuizPublish(payload);
+    if (input.action === "republish") {
+      validateQuizPublish(payload);
+      await guardCoursePublication(tx, quiz);
+    }
     const hasAttempts = await quizHasAttempts(tx, quiz);
     const [updated] = await tx
       .update(quizzes)
       .set({
         status,
         ...(input.action === "republish"
-          ? { questionCount: payload.questions.length }
+          ? {
+              questionCount: quiz.automaticWeekly
+                ? Math.min(50, payload.questions.length)
+                : payload.questions.length,
+            }
           : {}),
         ...(hasAttempts ? { attemptsStarted: true } : {}),
         unpublishedAt: input.action === "unpublish" ? new Date() : null,
+        ...(input.action === "republish" ? { publishedAt: new Date() } : {}),
         builderRevision: input.revision + 1,
       })
       .where(
@@ -486,11 +505,15 @@ export async function publishStoredQuiz(id: number, auth: AuthContext): Promise<
     if (!isTrackAllowed(await getTeachingScope(tx, auth), quiz))
       throw new QuizAuthoringError(403, "This quiz is outside your teaching assignments");
     validateQuizPublish(payload);
+    await guardCoursePublication(tx, quiz);
     const [updated] = await tx
       .update(quizzes)
       .set({
         status: "published",
-        questionCount: payload.questions.length,
+        publishedAt: new Date(),
+        questionCount: quiz.automaticWeekly
+          ? Math.min(50, payload.questions.length)
+          : payload.questions.length,
         builderRevision: (quiz.builderRevision ?? 0) + 1,
       })
       .where(
