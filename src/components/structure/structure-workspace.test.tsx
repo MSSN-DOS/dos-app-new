@@ -135,3 +135,17 @@ it("reports load failures with a retry action", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent("Unable to load structure");
   expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
 });
+
+it("shows a selected filter and explains incomplete setup", async () => {
+  mount();
+  await screen.findByRole("heading", { name: "Structure" });
+  const all = screen.getByRole("tab", { name: "Everything" });
+  const setup = screen.getByRole("tab", { name: "Incomplete setup" });
+  expect(all).toHaveAttribute("aria-selected", "true");
+  fireEvent.mouseDown(setup);
+  expect(setup).toHaveAttribute("aria-selected", "true");
+  expect(all).toHaveAttribute("aria-selected", "false");
+  expect(screen.getByRole("tabpanel")).toHaveTextContent("Faculties without departments and departments without configured levels.");
+  const tools = screen.getByRole("navigation", { name: "Structure tools" });
+  expect(within(tools).getByRole("button", { name: "Setup" })).toHaveAttribute("aria-current", "page");
+});
