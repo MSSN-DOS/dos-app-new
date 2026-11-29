@@ -14,3 +14,12 @@ Deployment checks remain pending until deployment.
 
 Historical STATE.md upload was excluded following automatic approval review;
 this file contains only the scoped implementation and verification notes.
+
+## Typed functions and chemistry follow-up
+
+- [x] Blur conversion, syntax reference, chemistry notation and scoped verification.
+
+Verification (2026-11-30): 76 focused parser/editor/component/rendering tests,
+typecheck, scoped ESLint and production build pass. Browser verified typed option
+blur conversion, invalid-input retention, rendered chemistry and syntax guidance
+at 340 CSS px without overflow. Formatting has a separate Undo step.
