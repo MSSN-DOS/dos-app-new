@@ -38,3 +38,78 @@ describe("validated bulk paste", () => {
       expect(parseQuizBulk(input).errors.length).toBeGreaterThan(0);
   });
 });
+
+describe("structured bulk questions", () => {
+  it("parses option blocks and nested formulas into editable atoms", () => {
+    const result = parseQuizBulk({
+      type: "options",
+      text: '1. Evaluate $int(0,1,frac(sqrt(x),2),x)$.\nA. $frac(1,3)$\nB. $unit(1,"m/s^2")$\nAnswer: A',
+    });
+    expect(result.errors).toEqual([]);
+    expect(result.questions[0].bodyRichText).toContain(
+      'data-latex="\\int_{0}^{1} \\frac{\\sqrt{x}}{2}\\,dx"',
+    );
+    expect(result.questions[0].options?.map((option) => option.isCorrect)).toEqual([
+      true,
+      false,
+    ]);
+    expect(result.questions[0].options?.[1].optionText).toContain("\\mathrm{m/s^2}");
+  });
+  it("keeps one exact answer per gap, including literal pipes in tab rows", () => {
+    const result = parseQuizBulk({
+      type: "fill_in_gap",
+      text: "1. [gap] and [gap].\nAnswer: N | J",
+    });
+    expect(result.errors).toEqual([]);
+    expect(result.questions[0].blanks).toEqual([
+      { acceptedAnswer: "N" },
+      { acceptedAnswer: "J" },
+    ]);
+    expect(
+      parseQuizBulk({ type: "fill_in_gap", text: "[gap]\twatt|W" }).questions[0]
+        .blanks?.[0].acceptedAnswer,
+    ).toBe("watt|W");
+  });
+  it("accepts CRLF blocks, true/false and existing literal tab notation", () => {
+    expect(
+      parseQuizBulk({
+        type: "true_false",
+        text: "1. $pow(2,3)$ equals 8.\r\nAnswer: True\r\n\r\n2. False statement.\r\nAnswer: False",
+      }).questions,
+    ).toHaveLength(2);
+    const result = parseQuizBulk({ type: "options", text: "Value?\\t*$frac(1,2)$\\t2" });
+    expect(result.errors).toEqual([]);
+    expect(result.questions[0].options?.[0].optionText).toContain(
+      'data-type="inline-math"',
+    );
+  });
+  it.each([
+    "1. Test\nA. One\nB. Two\nAnswer: A,C",
+    "1. Test\nA. One\nA. Two\nAnswer: A",
+    "1. Test\nA. One\nC. Two\nAnswer: A",
+    "1. Test\nA. One\nB. Two\nAnswer: B\nAnswer: A",
+    "1. $frac(x)$\nA. One\nB. Two\nAnswer: A",
+    "1. Test\nA. One\nB. Two\nAnswer: A\n2. Missing blank separator\nA. One\nB. Two\nAnswer: B",
+  ])("atomically rejects malformed block %s", (text) => {
+    const result = parseQuizBulk({ type: "options", text });
+    expect(result.questions).toEqual([]);
+    expect(result.errors.length).toBeGreaterThan(0);
+  });
+  it("rejects malformed gap counts and symbolic gap answers", () => {
+    for (const text of ["[gap] [gap]\nAnswer: one", "[gap]\nAnswer: $frac(1,2)$"])
+      expect(parseQuizBulk({ type: "fill_in_gap", text }).errors.length).toBeGreaterThan(
+        0,
+      );
+  });
+  it("counts blocks, not option lines, for the 100-question limit", () => {
+    const block = "1. Test\nA. One\nB. Two\nAnswer: A";
+    expect(
+      parseQuizBulk({ type: "options", text: Array(100).fill(block).join("\n\n") })
+        .questions,
+    ).toHaveLength(100);
+    expect(
+      parseQuizBulk({ type: "options", text: Array(101).fill(block).join("\n\n") })
+        .errors,
+    ).toContain("Paste at most 100 questions at once");
+  });
+});

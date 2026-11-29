@@ -208,3 +208,49 @@ describe("minimal editor toolbar", () => {
     );
   });
 });
+
+describe("function maths in normal option editors", () => {
+  it("pastes fractions and units as editable equation atoms", async () => {
+    const onChange = vi.fn();
+    render(
+      <RichTextEditor
+        id="option-function"
+        label="Option A"
+        value="<p></p>"
+        onChange={onChange}
+        clickToEdit={false}
+      />,
+    );
+    const field = await screen.findByRole("textbox", { name: "Option A" });
+    fireEvent.paste(field, {
+      clipboardData: {
+        items: [],
+        getData: () => 'Value $frac(1,2)$ and $unit(9.8,"m/s^2")$',
+      },
+    });
+    await waitFor(() => expect(onChange).toHaveBeenCalled());
+    const html = onChange.mock.calls.at(-1)?.[0];
+    expect(html).toContain('data-latex="\\frac{1}{2}"');
+    expect(html).toContain("\\mathrm{m/s^2}");
+    expect(field.querySelectorAll(".dos-math-node")).toHaveLength(2);
+  });
+  it("preserves malformed pasted text and explains the syntax error", async () => {
+    const onChange = vi.fn();
+    render(
+      <RichTextEditor
+        id="bad-function"
+        label="Option B"
+        value="<p></p>"
+        onChange={onChange}
+        clickToEdit={false}
+      />,
+    );
+    const field = await screen.findByRole("textbox", { name: "Option B" });
+    fireEvent.paste(field, {
+      clipboardData: { items: [], getData: () => "$frac(1)$ <script>" },
+    });
+    await waitFor(() => expect(onChange).toHaveBeenCalled());
+    expect(onChange.mock.calls.at(-1)?.[0]).toContain("$frac(1)$ &lt;script&gt;");
+    expect(screen.getByRole("alert").textContent).toContain("2 arguments");
+  });
+});

@@ -1,4 +1,5 @@
 "use client";
+import { functionTextToHtml } from "@/lib/quizzes/function-math";
 
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import katex from "katex";
@@ -110,15 +111,29 @@ export function RichTextEditor({
         const text = event.clipboardData?.getData("text/plain");
         if (text) {
           event.preventDefault();
-          editor
-            ?.chain()
-            .insertContent(
-              text
-                .replaceAll("&", "&amp;")
-                .replaceAll("<", "&lt;")
-                .replaceAll(">", "&gt;"),
-            )
-            .run();
+          if (!editor?.isEditable) return true;
+          try {
+            editor
+              .chain()
+              .insertContent(`<p>${functionTextToHtml(text)}</p>`)
+              .run();
+            setError(null);
+          } catch (cause) {
+            // Preserve the pasted text when notation is incomplete; never drop it.
+            editor
+              .chain()
+              .insertContent(
+                "<p>" +
+                  text
+                    .replaceAll("&", "&amp;")
+                    .replaceAll("<", "&lt;")
+                    .replaceAll(">", "&gt;")
+                    .replace(/\r?\n/g, "<br>") +
+                  "</p>",
+              )
+              .run();
+            setError(cause instanceof Error ? cause.message : "Check the math syntax");
+          }
           return true;
         }
         return false;
@@ -358,7 +373,8 @@ export function RichTextEditor({
           <div className="min-w-0 space-y-3 border-b bg-canvas p-2">
             <p className="px-1 text-sm text-muted-foreground">
               Choose a template, then type directly in the equation. Arrow keys move
-              through it; Enter returns to your question.
+              through it; Enter returns to your question. Paste $frac(a, b)$ or $unit(9.8,
+              &quot;m/s^2&quot;)$ to insert a formula.
             </p>
             <Tabs
               className="min-w-0 w-full max-w-full flex-col"
