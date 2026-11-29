@@ -526,3 +526,13 @@ Board request (2026-11-15): port the three loading states from the supplied refe
   Application tests, lint (one existing warning) and typecheck pass on both
   branches. Production compilation and static generation pass, but the build
   command exits nonzero on Next.js's dependency security advisory check.
+
+## Phase 18 — Unified academic structure workspace
+
+- [x] P18-1–4 — Approved Structure Studio integrated into `/admin/structure`, with
+  themed browser/details, global search, session and URL state, mobile controls,
+  contextual sheets and safe batch operations. All 1,262 tests and the production
+  build pass. Lint has no errors (one existing auth-client warning); typecheck passes.
+- No migrations or direct database writes are needed. Live signed-in visual review
+  remains a deployment check; component tests do not substitute for that review.
+
