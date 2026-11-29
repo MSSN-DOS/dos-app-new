@@ -200,9 +200,11 @@ export function QuizBulkDialog({
                   ))}
                 </div>
                 <p className="text-sub">
-                  Use pow for compound exponents. Escape a currency sign as{" "}
+                  Chemistry uses quoted formula text; reactions are not automatically
+                  balanced. Use pow for compound exponents. Escape a currency sign as{" "}
                   <code>\$</code>. In normal question and option editors, paste the same
-                  $…$ syntax to create editable equations.
+                  $…$ syntax to create editable equations. Typed expressions also format
+                  when you leave the field.
                 </p>
                 <pre className="whitespace-pre-wrap break-words rounded-xl bg-muted p-3 font-mono text-base [overflow-wrap:anywhere]">
                   {bulkExamples[type].split("\n\n")[0]}

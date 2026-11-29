@@ -47,3 +47,32 @@ describe("function notation", () => {
     expect(() => functionTextToHtml("$sqrt(x)")).toThrow(/Close/);
   });
 });
+
+describe("chemistry function notation", () => {
+  it.each([
+    ['chem("H2SO4")', "\\ce{H2SO4}"],
+    ['chem("Ca(OH)2")', "\\ce{Ca(OH)2}"],
+    ['chem("SO4^2-")', "\\ce{SO4^2-}"],
+    ['reaction("2 H2 + O2", "2 H2O")', "\\ce{2 H2 + O2 -> 2 H2O}"],
+    ['equilibrium("N2 + 3 H2", "2 NH3")', "\\ce{N2 + 3 H2 <=> 2 NH3}"],
+    ["isotope(14, 6, C)", "{}_{6}^{14}\\mathrm{C}"],
+    ['frac(chem("H2O"), 2)', "\\frac{\\ce{H2O}}{2}"],
+  ])("renders %s", (source, latex) => {
+    expect(functionMathToLatex(source)).toBe(latex);
+    expect(renderRichText(`<p>${functionTextToHtml(`$${source}$`)}</p>`)).toContain(
+      'class="katex"',
+    );
+  });
+  it.each([
+    "chem(H2O)",
+    'chem("\\\\href{x}{y}")',
+    'chem("H2O}")',
+    'chem("")',
+    'reaction("H2", "")',
+    "isotope(6, 14, C)",
+    "isotope(14, 6, carbon)",
+    "isotope(14.5,6,C)",
+  ])("rejects malformed or unsafe %s", (source) =>
+    expect(() => functionMathToLatex(source)).toThrow(),
+  );
+});
