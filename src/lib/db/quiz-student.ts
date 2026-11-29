@@ -19,6 +19,7 @@ import type { QuizIntroductionData, StudentQuizReview } from "@/lib/quizzes/stud
 import type { SubmitAttemptInput } from "@/lib/validation/attempts";
 import { quizImageUrls } from "./quiz-image-urls";
 import { hasAttemptRemaining } from "@/lib/quizzes/attempt-limit";
+import { questionsForAttempt } from "@/lib/quizzes/attempt-selection";
 
 async function accessibleQuiz(id: number, auth: AuthContext) {
   const db = getDb();
@@ -53,7 +54,10 @@ export async function quizAttemptImageLinks(id: number, auth: AuthContext) {
   const quiz = await accessibleQuiz(id, auth);
   const db = getDb();
   const [openAttempt] = await db
-    .select({ id: quizAttempts.id })
+    .select({
+      id: quizAttempts.id,
+      selectedQuestionIds: quizAttempts.selectedQuestionIds,
+    })
     .from(quizAttempts)
     .where(
       and(
@@ -65,16 +69,28 @@ export async function quizAttemptImageLinks(id: number, auth: AuthContext) {
     .limit(1);
   if (!openAttempt)
     throw new QuizAuthoringError(409, "Start the quiz before loading question images");
+  if (quiz.automaticWeekly && openAttempt.selectedQuestionIds == null)
+    throw new QuizAuthoringError(
+      409,
+      "This weekly attempt has no saved question selection. Contact an administrator.",
+    );
   const [rows, options] = await Promise.all([
     db
-      .select({ body: questions.bodyRichText, passage: passages.bodyRichText })
+      .select({
+        id: questions.id,
+        body: questions.bodyRichText,
+        passage: passages.bodyRichText,
+      })
       .from(quizQuestions)
       .innerJoin(questions, eq(questions.id, quizQuestions.questionId))
       .leftJoin(passages, eq(passages.id, questions.passageId))
       .where(eq(quizQuestions.quizId, id))
       .orderBy(asc(quizQuestions.sortOrder)),
     db
-      .select({ text: questionOptions.optionText })
+      .select({
+        questionId: questionOptions.questionId,
+        text: questionOptions.optionText,
+      })
       .from(quizQuestions)
       .innerJoin(
         questionOptions,
@@ -83,14 +99,21 @@ export async function quizAttemptImageLinks(id: number, auth: AuthContext) {
       .where(eq(quizQuestions.quizId, id))
       .orderBy(asc(questionOptions.sortOrder)),
   ]);
+  const selectedRows = questionsForAttempt(rows, openAttempt.selectedQuestionIds);
+  const selectedIds = new Set(selectedRows.map((row) => row.id));
   const urls = await quizImageUrls(
     db,
     id,
     [
       quiz.description ?? "",
       quiz.instructions ?? "",
-      ...rows.flatMap((q) => [q.body, q.passage ?? ""]),
-      ...options.map((o) => o.text),
+      ...selectedRows.flatMap((q) => [q.body, q.passage ?? ""]),
+      ...options
+        .filter(
+          (option) =>
+            openAttempt.selectedQuestionIds == null || selectedIds.has(option.questionId),
+        )
+        .map((o) => o.text),
     ],
     quiz.coverImagePath,
   );
@@ -125,8 +148,12 @@ export async function quizIntroduction(
     instructions: resolveQuizRichText(quiz.instructions ?? "", urls),
     durationSeconds: quizDurationSeconds(quiz),
     passMark: quiz.passMark,
-    questionCount: marks.length,
-    totalMarks: marks.reduce((sum, q) => sum + q.marks, 0),
+    questionCount: quiz.automaticWeekly
+      ? Math.min(50, quiz.questionCount, marks.length)
+      : marks.length,
+    totalMarks: quiz.automaticWeekly
+      ? Math.min(50, quiz.questionCount, marks.length) * (marks[0]?.marks ?? 1)
+      : marks.reduce((sum, q) => sum + q.marks, 0),
     coverImageUrl: quiz.coverImagePath ? (urls.get(quiz.coverImagePath) ?? null) : null,
     allowMultipleAttempts: quiz.allowMultipleAttempts,
     allowResume: quiz.allowResume,
@@ -166,12 +193,18 @@ export async function saveAttemptSnapshot(
     !isCourseQuizWindowOpen(quiz.quizType, quiz.weekStart, undefined, quiz)
   )
     throw new QuizAuthoringError(409, "This attempt has expired. Submit your answers.");
-  const attached = await db
+  const pool = await db
     .select({ id: questions.id, questionType: questions.questionType })
     .from(quizQuestions)
     .innerJoin(questions, eq(questions.id, quizQuestions.questionId))
     .where(eq(quizQuestions.quizId, id))
     .orderBy(asc(quizQuestions.sortOrder));
+  if (quiz.automaticWeekly && attempt.selectedQuestionIds == null)
+    throw new QuizAuthoringError(
+      409,
+      "This weekly attempt has no saved question selection. Contact an administrator.",
+    );
+  const attached = questionsForAttempt(pool, attempt.selectedQuestionIds);
   const ids = attached.map((q) => q.id);
   const options = ids.length
     ? await db
@@ -228,6 +261,11 @@ export async function quizAttemptReview(
     throw new QuizAuthoringError(404, "Submitted attempt not found");
   const [quiz] = await db.select().from(quizzes).where(eq(quizzes.id, quizId)).limit(1);
   if (!quiz) throw new QuizAuthoringError(404, "Quiz not found");
+  if (quiz.automaticWeekly && attempt.selectedQuestionIds == null)
+    throw new QuizAuthoringError(
+      409,
+      "This weekly attempt has no saved question selection. Contact an administrator.",
+    );
   const released = attempt.releasedAt !== null && attempt.score !== null;
   const showScore = released && quiz.showResultAfter !== "never";
   const result: StudentQuizReview = {
@@ -250,7 +288,7 @@ export async function quizAttemptReview(
     (quiz.showAnswersAfter === "after_release" && released)
   ))
     return result;
-  const rows = await db
+  const pool = await db
     .select({
       id: questions.id,
       bodyRichText: questions.bodyRichText,
@@ -264,6 +302,7 @@ export async function quizAttemptReview(
     .innerJoin(questions, eq(questions.id, quizQuestions.questionId))
     .where(eq(quizQuestions.quizId, quizId))
     .orderBy(asc(quizQuestions.sortOrder));
+  const rows = questionsForAttempt(pool, attempt.selectedQuestionIds);
   const ids = rows.map((q) => q.id);
   const options = ids.length
     ? await db

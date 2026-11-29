@@ -97,3 +97,13 @@ This version has breaking changes — APIs, conventions, and file structure may 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
+
+## Weekly scheduler authorization exception (2026-11-28)
+
+The user explicitly authorized automatic Saturday quiz publishing. Only
+`GET /api/cron/weekly-quizzes` is exempt from JWT `requireAuth()`: Vercel Cron
+authenticates it using a mandatory server-only `CRON_SECRET` Bearer value,
+compared with constant-time comparison after a length check. Missing configuration
+fails closed with 503; bad credentials receive 401. This endpoint generates weekly
+quizzes only and is not a database keep-alive route. Admin readiness and retry
+endpoints still require the admin role through `requireAuth()`.

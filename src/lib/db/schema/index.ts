@@ -12,3 +12,5 @@ export * from "./content";
 export * from "./teachers";
 export * from "./tours";
 export * from "./academic-sessions";
+
+export * from "./weekly-quizzes";

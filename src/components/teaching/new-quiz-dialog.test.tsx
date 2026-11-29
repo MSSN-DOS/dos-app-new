@@ -75,7 +75,7 @@ describe("new quiz setup", () => {
     );
     expect(screen.queryByRole("radio", { name: /Aspirants/ })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Week starts")).not.toBeInTheDocument();
-    expect(screen.getByText("Course topic")).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Course" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Create & continue/ })).toBeDisabled();
   });
 
@@ -89,7 +89,7 @@ describe("new quiz setup", () => {
     fireEvent.click(screen.getByRole("radio", { name: /Topic/ }));
 
     expect(screen.queryByRole("radio", { name: /Aspirants/ })).not.toBeInTheDocument();
-    expect(screen.getByText("Course topic")).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Course" })).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Course" })).toBeInTheDocument();
   });
 
@@ -131,6 +131,39 @@ describe("new quiz setup", () => {
       jambSubjectId: null,
       topicId: null,
       weekStart: "2026-11-21",
+    });
+  });
+
+  it("creates a Topic Quiz with the selected course and topic", async () => {
+    mocks.apiFetch.mockImplementation((url: string) =>
+      Promise.resolve(
+        url.startsWith("/teacher/topics")
+          ? { data: [{ id: 31, title: "Algebra", courseId: 10 }] }
+          : { id: 41 },
+      ),
+    );
+    mount();
+    fireEvent.change(screen.getByLabelText("Title"), {
+      target: { value: "Algebra practice" },
+    });
+    fireEvent.click(screen.getByRole("combobox", { name: "Course" }));
+    fireEvent.click(
+      screen.getByRole("option", { name: "MAT 101 — General Mathematics" }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "Topic" })).toBeEnabled(),
+    );
+    fireEvent.click(screen.getByRole("combobox", { name: "Topic" }));
+    fireEvent.click(screen.getByRole("option", { name: "Algebra" }));
+    fireEvent.click(screen.getByRole("button", { name: /Create & continue/ }));
+    await waitFor(() => expect(mocks.push).toHaveBeenCalledWith("/admin/quizzes/41"));
+    const call = mocks.apiFetch.mock.calls.find(([url]) => url === "/teacher/quizzes");
+    expect(JSON.parse(call?.[1]?.body as string)).toMatchObject({
+      quizType: "topic",
+      courseId: 10,
+      topicId: 31,
+      jambSubjectId: null,
+      weekStart: null,
     });
   });
 

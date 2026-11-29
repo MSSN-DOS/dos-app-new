@@ -191,6 +191,7 @@ function QuestionCard({
 }) {
   const open = expanded;
   const [more, setMore] = useState(false);
+  const [pendingType, setPendingType] = useState<QuestionPreset | null>(null);
   const q = question;
   const prefix = `question-${q.clientKey}`;
   const update = (patch: Partial<BuilderQuestion>) => onChange({ ...q, ...patch });
@@ -203,13 +204,24 @@ function QuestionCard({
         </p>
       ));
   const typeLabel = questionTypeLabel(q);
+  const applyType = (type: QuestionPreset) => {
+    const next = newBuilderQuestion(type, q.clientKey, q.passageKey ?? null);
+    update({
+      ...next,
+      id: q.id,
+      bodyRichText: q.bodyRichText,
+      marks: q.marks,
+      reasonRichText: q.reasonRichText,
+    });
+    setPendingType(null);
+  };
   return (
     <Collapsible
       open={open}
       onOpenChange={onExpandedChange}
       id={prefix}
       className={
-        "overflow-hidden rounded-xl border bg-panel " +
+        "overflow-hidden rounded-2xl border bg-panel " +
         (open ? "border-brand/40" : "border-line")
       }
     >
@@ -278,33 +290,24 @@ function QuestionCard({
                   type === "true_false" ||
                   type === "essay"
                 ) {
-                  const next = newBuilderQuestion(
-                    type,
-                    q.clientKey,
-                    q.passageKey ?? null,
-                  );
-                  update({
-                    ...next,
-                    id: q.id,
-                    bodyRichText: q.bodyRichText,
-                    marks: q.marks,
-                    reasonRichText: q.reasonRichText,
-                  });
+                  const hasAnswer =
+                    q.options?.some((o) => o.optionText.trim() || o.isCorrect) ||
+                    q.blanks?.some((b) => b.acceptedAnswer.trim()) ||
+                    q.numericAnswer != null;
+                  if (hasAnswer) setPendingType(type);
+                  else applyType(type);
                 }
               }}
             >
               <TabsList
                 aria-label={`Question ${number} type`}
-                className="flex min-h-12 w-full min-w-0 [&_button]:flex-1"
+                className="grid h-auto min-h-12 w-full min-w-0 grid-cols-3 gap-1"
               >
                 {(
                   [
                     "options",
-                    "multi_answer",
                     "fill_in_gap",
-                    "numeric",
                     "true_false",
-                    "essay",
                   ] as const
                 ).map((type) => (
                   <TabsTrigger
@@ -312,55 +315,26 @@ function QuestionCard({
                     value={type}
                     aria-label={
                       {
-                        options: "Choice",
+                        options: "Options",
                         multi_answer: "Multi-answer",
-                        fill_in_gap: "Gap",
+                        fill_in_gap: "Fill in the gap",
                         numeric: "Number",
                         true_false: "True / False",
                         essay: "Essay",
                       }[type]
                     }
-                    className="min-h-11 min-w-0 px-1 text-base"
+                    className="min-h-11 min-w-0 whitespace-normal px-2 text-base"
                   >
-                    <span
-                      className={
-                        (type === "true_false" && typeLabel === "True / False") ||
-                        type === q.questionType
-                          ? ""
-                          : "sr-only sm:not-sr-only"
-                      }
-                    >
+                    {
                       {
-                        {
-                          options: "Choice",
-                          multi_answer: "Multi",
-                          fill_in_gap: "Gap",
-                          numeric: "Number",
-                          true_false: "T/F",
-                          essay: "Essay",
-                        }[type]
-                      }
-                    </span>
-                    <span
-                      aria-hidden="true"
-                      className={
-                        (type === "true_false" && typeLabel === "True / False") ||
-                        type === q.questionType
-                          ? "hidden"
-                          : "sm:hidden"
-                      }
-                    >
-                      {
-                        {
-                          options: "A",
-                          multi_answer: "✓",
-                          fill_in_gap: "[ ]",
-                          numeric: "#",
-                          true_false: "T/F",
-                          essay: "E",
-                        }[type]
-                      }
-                    </span>
+                        options: "Options",
+                        multi_answer: "Multi-answer",
+                        fill_in_gap: "Fill in the gap",
+                        numeric: "Number",
+                        true_false: "True / False",
+                        essay: "Essay",
+                      }[type]
+                    }
                   </TabsTrigger>
                 ))}
               </TabsList>
@@ -412,13 +386,13 @@ function QuestionCard({
                   {(q.options ?? []).map((option, index) => (
                     <div
                       key={index}
-                      className="space-y-2 rounded-xl border border-line bg-canvas p-3"
+                      className={`flex min-w-0 items-center gap-1 rounded-lg border px-1 py-1 ${option.isCorrect ? "border-brand/50 bg-brand/5" : "border-line bg-canvas"}`}
                     >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-base font-semibold text-ink">
+                      <div className="flex shrink-0 items-center">
+                        <span className="w-6 text-center text-sm font-medium text-sub">
                           {String.fromCharCode(65 + index)}
                         </span>
-                        <label className="flex min-h-11 cursor-pointer items-center gap-2 text-base text-ink">
+                        <label className="flex min-h-11 cursor-pointer items-center text-base text-ink">
                           <span className="flex size-11 items-center justify-center">
                             {q.questionType === "multi_answer" ? (
                               <Checkbox
@@ -441,8 +415,32 @@ function QuestionCard({
                               />
                             )}
                           </span>
-                          Select as answer
                         </label>
+                      </div>
+                      <div className="min-w-0 flex-1">
+                      {typeLabel === "True / False" ? (
+                        <p className="text-base text-ink">
+                          {index === 0 ? "True" : "False"}
+                        </p>
+                      ) : (
+                        <RichTextEditor
+                          compact
+                          placeholder={`Option ${String.fromCharCode(65 + index)}`}
+                          id={`${prefix}-option-${index}`}
+                          label={`Option ${String.fromCharCode(65 + index)}`}
+                          value={option.optionText}
+                          readOnly={readOnly}
+                          onChange={(optionText) =>
+                            update({
+                              options: q.options?.map((o, i) =>
+                                i === index ? { ...o, optionText } : o,
+                              ),
+                            })
+                          }
+                          uploadImage={uploadImage}
+                        />
+                      )}
+                      </div>
                         {typeLabel !== "True / False" && (q.options?.length ?? 0) > 2 && (
                           <Button
                             type="button"
@@ -458,27 +456,6 @@ function QuestionCard({
                             <Trash2 className="size-4" />
                           </Button>
                         )}
-                      </div>
-                      {typeLabel === "True / False" ? (
-                        <p className="text-base text-ink">
-                          {index === 0 ? "True" : "False"}
-                        </p>
-                      ) : (
-                        <RichTextEditor
-                          id={`${prefix}-option-${index}`}
-                          label={`Option ${String.fromCharCode(65 + index)}`}
-                          value={option.optionText}
-                          readOnly={readOnly}
-                          onChange={(optionText) =>
-                            update({
-                              options: q.options?.map((o, i) =>
-                                i === index ? { ...o, optionText } : o,
-                              ),
-                            })
-                          }
-                          uploadImage={uploadImage}
-                        />
-                      )}
                     </div>
                   ))}
                 </RadioGroup>
@@ -665,6 +642,29 @@ function QuestionCard({
           </fieldset>
         </RichTextToolbarProvider>
       </CollapsibleContent>
+      <AlertDialog
+        open={pendingType !== null}
+        onOpenChange={(open) => !open && setPendingType(null)}
+      >
+        <AlertDialogContent className="border-line bg-panel text-ink">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Change question type?</AlertDialogTitle>
+            <AlertDialogDescription className="text-base text-sub">
+              Your question text and explanation stay. The current options and accepted
+              answers will be replaced.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="min-h-11">Keep current type</AlertDialogCancel>
+            <AlertDialogAction
+              className="min-h-11"
+              onClick={() => pendingType && applyType(pendingType)}
+            >
+              Change type
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       {!open && errors.length > 0 && (
         <p role="alert" className="p-3 text-base text-ruby">
           {errors.length} publishing issue{errors.length === 1 ? "" : "s"}. Expand to
@@ -810,7 +810,13 @@ export function QuizQuestionBuilder({
     <QuestionCard
       question={q}
       expanded={expandedKey === q.clientKey}
-      onExpandedChange={(open) => setExpandedKey(open ? q.clientKey : null)}
+      onExpandedChange={(open) => {
+        setExpandedKey(open ? q.clientKey : null);
+        if (open)
+          setAnnouncement(
+            `Editing question ${flat.findIndex((item) => item.clientKey === q.clientKey) + 1}.`,
+          );
+      }}
       readOnly={readOnly}
       number={flat.findIndex((s) => s.clientKey === q.clientKey) + 1}
       handle={handle}
@@ -963,7 +969,7 @@ export function QuizQuestionBuilder({
         <div className="rounded-2xl border border-dashed border-line bg-panel p-6 text-center">
           <h3 className="text-lg font-semibold text-ink">Your quiz starts here</h3>
           <p className="mt-2 text-base text-sub">
-            Add a question, a passage, or a manually graded essay.
+            Add an options, fill-in-the-gap, or true/false question.
           </p>
           {!readOnly && (
             <p className="mt-4 inline-flex items-center gap-2 text-base font-medium text-brand">
@@ -1208,11 +1214,7 @@ export function QuizQuestionBuilder({
                   [
                     "true_false",
                     "options",
-                    "multi_answer",
                     "fill_in_gap",
-                    "numeric",
-                    "passage",
-                    "essay",
                   ] as const
                 ).map((type) => (
                   <DropdownMenuItem
@@ -1225,7 +1227,7 @@ export function QuizQuestionBuilder({
                     {
                       {
                         true_false: "True / False",
-                        options: "Multiple choice",
+                        options: "Options",
                         multi_answer: "Multi-answer",
                         fill_in_gap: "Fill in the gap",
                         numeric: "Numeric",

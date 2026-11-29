@@ -527,6 +527,45 @@ Board request (2026-11-15): port the three loading states from the supplied refe
   branches. Production compilation and static generation pass, but the build
   command exits nonzero on Next.js's dependency security advisory check.
 
+## Phase 20 — Quiz Studio integration
+
+- [x] P20-1 Management/create layout and states.
+- [x] P20-2 Authoring layout, outline and safe question interactions.
+- [x] P20-3 Interactive MathLive + Tiptap + compatible rendering.
+- [x] P20-4 Preview/live visual and interaction consistency.
+- [x] P20-5 Safe prepublish course/topic changes.
+- [ ] P20-6 Scoped checks, build and mobile/desktop visual verification.
+
+## Phase 21 — Automatic Saturday course quizzes
+
+- [x] P21-1 Generation, source selection and release audit state.
+- [x] P21-2 Durable individual sampling, resume and correct grading denominator.
+- [x] P21-3 Scheduled generation and existing admin readiness screen.
+- [x] P21-4 Scoped verification and deployment prerequisites.
+
+### Verification and activation notes (2026-11-28)
+
+- Focused tests cover only changed quiz/editor/preview/live/release/semester and
+  migration-adoption sections; no full application test suite was requested.
+- 406 focused tests pass across36 affected-section test files; typecheck and
+  scoped lint pass. Production build passes on patched Next.js16.4.5; matching ESLint config updated.
+- P20-6 remains open for visual sign-off: the browser policy blocked the local
+  preview. No screenshots or mobile geometry verification are claimed.
+- Weekly generation is implemented, not activated on production. Apply the
+  documented academic-session baseline adoption if needed, migrate0016, set
+  CRON_SECRET and deploy. No production DB writes or merges were performed.
+
+### P20/P21 follow-up (2026-11-28)
+
+- [x] Limit new authoring to Options, Fill in the gap and True / False; retain historical data and reject new unsupported types server-side.
+- [x] Repair MathLive menu configuration after mount; real browser confirms the interactive field opens. Regression mock now enforces mount ordering.
+- [x] Real isolated PostgreSQL exposed raw Date SQL bindings; ISO cutoffs repair weekly generation/readiness. Synthetic data confirms current-week generation, historical fallback and missing-question flags.
+- Desktop list/editor/student preview captured. P20-6 remains open for mobile geometry and complete keyboard interaction sign-off.
+
+- Follow-up validation: 112 tests across 9 affected-section files pass; typecheck, scoped lint and production build pass. No production writes or merge.
+
+- [x] P20 editor follow-up: nine-action toolbar, fx panel defaults to Maths without implicit insertion, and compact inline option rows. Desktop browser verified panel defaults and editable answer rows. Mobile visual verification remains open.
+
 ## Phase 18 — Unified academic structure workspace
 
 - [x] P18-1–4 — Approved Structure Studio integrated into `/admin/structure`, with
@@ -536,3 +575,7 @@ Board request (2026-11-15): port the three loading states from the supplied refe
 - No migrations or direct database writes are needed. Live signed-in visual review
   remains a deployment check; component tests do not substitute for that review.
 
+
+## PR14–16 integration (2026-11-29)
+
+Unified admin Structure navigation replaces the chevron and separate Topics link. Conflicts preserve the newer Quiz Studio controls, topic defaults, flexible counts and weekly generation guards. Updated the builder integration test for the supported Options choice. Full integrated suite: 1,418 tests pass across 133 files.

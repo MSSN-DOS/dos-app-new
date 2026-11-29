@@ -134,6 +134,7 @@ export async function PATCH(
         id: quizzes.id,
         quizType: quizzes.quizType,
         status: quizzes.status,
+        automaticWeekly: quizzes.automaticWeekly,
         createdBy: quizzes.createdBy,
       })
       .from(quizzes)
@@ -146,7 +147,7 @@ export async function PATCH(
       );
     }
 
-    if (existing.status === "published" || (await quizHasAttempts(db, existing))) {
+    if (existing.automaticWeekly || existing.status === "published" || (await quizHasAttempts(db, existing))) {
       return NextResponse.json(
         {
           error: {
