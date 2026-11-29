@@ -15,6 +15,8 @@ import {
   Minimize,
   Pencil,
   Loader2,
+  ChevronLeft,
+  ChevronRight,
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -41,6 +43,7 @@ import {
   templateLatex,
   scienceTemplateEditorHtml,
 } from "@/lib/quizzes/science-templates";
+import { insertMathAtSelection, moveMathPlaceholder } from "./mathlive-node-view";
 import { RichTextTools, useRichTextToolbar } from "./rich-text-toolbar";
 
 export type QuizImageUploader = (file: File) => Promise<{ url: string; path: string }>;
@@ -184,17 +187,8 @@ export function RichTextEditor({
     }
   }, [editor, value, gapAnswers]);
 
-  function insertMath(latex: string) {
-    if (!editor) return;
-    const position = editor.state.selection.from;
-    editor.chain().focus().insertInlineMath({ latex }).run();
-    requestAnimationFrame(() => {
-      const dom = editor.view.nodeDOM(position);
-      if (dom instanceof HTMLElement)
-        dom.dispatchEvent(
-          new CustomEvent("dos-math-focus", { detail: { backward: false } }),
-        );
-    });
+  function insertMath(pattern: string, bodySlot = 0) {
+    if (editor) insertMathAtSelection(editor, pattern, bodySlot);
   }
 
   async function insertImage(file: File) {
@@ -312,11 +306,13 @@ export function RichTextEditor({
                 "size-11 shrink-0 p-0 font-serif text-lg italic",
                 mathPanel && "bg-brand/10 text-brand ring-1 ring-inset ring-brand/30",
               )}
+              data-math-tools
               aria-label="Math and science"
               title="Math and science"
               aria-expanded={mathPanel}
               aria-pressed={mathPanel}
               onMouseDown={(event) => event.preventDefault()}
+              onPointerDown={(event) => event.preventDefault()}
               onClick={() => {
                 setPalette("math");
                 setMathPanel(!mathPanel);
@@ -355,10 +351,10 @@ export function RichTextEditor({
           </div>
         )}
         {mathPanel && !readOnly && (
-          <div className="min-w-0 space-y-3 border-b bg-canvas p-2">
+          <div data-math-tools className="min-w-0 space-y-3 border-b bg-canvas p-2">
             <p className="px-1 text-sm text-muted-foreground">
-              Choose a template, then type directly in the equation. Arrow keys move
-              through it; Enter returns to your question.
+              Add a template at your cursor, including inside another equation. Arrow keys
+              move through it; Enter returns to your question.
             </p>
             <Tabs
               className="min-w-0 w-full max-w-full flex-col"
@@ -403,13 +399,16 @@ export function RichTextEditor({
                         onMouseDown={(event) => event.preventDefault()}
                         onPointerDown={(event) => event.preventDefault()}
                         onClick={() => {
-                          insertMath(
-                            template.pattern.replace(/%\d+%/g, "\\placeholder{}"),
+                          const bodySlot = template.slots.findIndex((slot) =>
+                            /^(Expression|Base|Numerator|Function|Vector|Quantity)/.test(
+                              slot,
+                            ),
                           );
+                          insertMath(template.pattern, Math.max(0, bodySlot));
                         }}
                       >
                         <span
-                          className="max-w-full overflow-x-auto"
+                          className="pointer-events-none max-w-full overflow-x-auto"
                           aria-hidden="true"
                           dangerouslySetInnerHTML={{
                             __html: katex.renderToString(
@@ -448,6 +447,33 @@ export function RichTextEditor({
                 )}
               </TabsContent>
             </Tabs>
+            <div className="flex items-center justify-between gap-2 border-t border-line pt-2">
+              <span className="text-sm text-muted-foreground">Equation slots</span>
+              <div className="flex gap-1">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="size-11 p-0"
+                  aria-label="Previous equation slot"
+                  onPointerDown={(event) => event.preventDefault()}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => editor && moveMathPlaceholder(editor, true)}
+                >
+                  <ChevronLeft className="size-4" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="size-11 p-0"
+                  aria-label="Next equation slot"
+                  onPointerDown={(event) => event.preventDefault()}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => editor && moveMathPlaceholder(editor)}
+                >
+                  <ChevronRight className="size-4" />
+                </Button>
+              </div>
+            </div>
           </div>
         )}
       </RichTextTools>

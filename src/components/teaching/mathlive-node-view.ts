@@ -9,6 +9,58 @@ import "./mathlive.css";
 
 let loaded: Promise<typeof import("mathlive")> | undefined;
 let keyboardOwner: HTMLElement | null = null;
+const activeEquations = new WeakMap<Editor, HTMLElement>();
+
+export function mathTemplateSource(pattern: string, bodySlot = 0, selected = false) {
+  return pattern.replace(/%(\d+)%/g, (_, slot: string) =>
+    selected && Number(slot) === bodySlot ? "#0" : "\\placeholder{}",
+  );
+}
+
+/** Route palette actions to this editor's equation, never to another rich field. */
+export function insertMathAtSelection(editor: Editor, pattern: string, bodySlot = 0) {
+  if (!editor.isEditable || editor.isDestroyed) return;
+  let target = activeEquations.get(editor);
+  const selection = editor.state.selection;
+  if (
+    !target &&
+    selection instanceof NodeSelection &&
+    ["inlineMath", "blockMath"].includes(selection.node.type.name)
+  ) {
+    const dom = editor.view.nodeDOM(selection.from);
+    if (dom instanceof HTMLElement) target = dom;
+  }
+  if (target) {
+    target.dispatchEvent(
+      new CustomEvent("dos-math-insert", { detail: { pattern, bodySlot } }),
+    );
+    return;
+  }
+  const latex = mathTemplateSource(pattern);
+  // Replace the actual selection in a single transaction; do not refocus Tiptap
+  // before resolving the insertion point or split an active MathLive expression.
+  const from = selection.from;
+  const tr = editor.state.tr.replaceSelectionWith(
+    editor.schema.nodes.inlineMath.create({ latex }),
+  );
+  const position = tr.mapping.map(from, -1);
+  editor.view.dispatch(tr.setSelection(NodeSelection.create(tr.doc, position)));
+  requestAnimationFrame(() => {
+    if (editor.isDestroyed || !editor.isEditable) return;
+    const dom = editor.view.nodeDOM(position);
+    if (dom instanceof HTMLElement)
+      dom.dispatchEvent(
+        new CustomEvent("dos-math-slot", { detail: { initial: true, bodySlot } }),
+      );
+  });
+}
+
+export function moveMathPlaceholder(editor: Editor, backward = false) {
+  if (!editor.isEditable) return;
+  activeEquations
+    .get(editor)
+    ?.dispatchEvent(new CustomEvent("dos-math-slot", { detail: { backward } }));
+}
 export function loadMathLive() {
   loaded ??= import("mathlive")
     .then((sdk) => {
@@ -56,6 +108,13 @@ export function mathLiveNodeView({
   let destroyed = false;
   let active = false;
   let enterAtEnd = false;
+  let activation = 0;
+  let navigatingSlots = false;
+  let slotBoundary = false;
+  let mathSelection: MathfieldElement["selection"] | null = null;
+  function rememberSelection() {
+    if (field) mathSelection = structuredClone(field.selection);
+  }
   const dom = document.createElement(node.isInline ? "span" : "div");
   dom.className = `dos-math-node ${node.isInline ? "dos-math-inline" : "dos-math-block"}`;
   dom.contentEditable = "false";
@@ -81,6 +140,7 @@ export function mathLiveNodeView({
     if (!field || destroyed || !editor.isEditable) return;
     const position = getPos();
     if (typeof position !== "number") return;
+    rememberSelection();
     const latex = field.value;
     if (latex !== node.attrs.latex) {
       editor.view.dispatch(
@@ -98,6 +158,8 @@ export function mathLiveNodeView({
     if (!active) return;
     sync();
     active = false;
+    activation++;
+    if (activeEquations.get(editor) === dom) activeEquations.delete(editor);
     releaseKeyboardContainer();
     dom.classList.remove("is-editing");
     if (field) field.hidden = true;
@@ -124,12 +186,19 @@ export function mathLiveNodeView({
   }
   async function start(backward = false) {
     if (!editor.isEditable || destroyed) return;
+    if (active && field) {
+      field.focus();
+      if (mathSelection) field.selection = mathSelection;
+      return;
+    }
+    const currentActivation = ++activation;
     active = true;
+    activeEquations.set(editor, dom);
     enterAtEnd = backward;
     dom.classList.add("is-editing");
     try {
       const sdk = await loadMathLive();
-      if (destroyed || !active) return;
+      if (destroyed || !active || currentActivation !== activation) return;
       if (!field) {
         field = new sdk.MathfieldElement();
         field.className = "dos-math-field";
@@ -137,8 +206,13 @@ export function mathLiveNodeView({
         field.mathVirtualKeyboardPolicy = "auto";
         field.smartFence = true;
         field.addEventListener("input", sync);
+        field.addEventListener("selection-change", rememberSelection);
         field.addEventListener("move-out", (event) => {
           event.preventDefault();
+          if (navigatingSlots) {
+            slotBoundary = true;
+            return;
+          }
           const direction = event.detail.direction;
           exit(direction === "backward" || direction === "upward");
         });
@@ -150,12 +224,14 @@ export function mathLiveNodeView({
           }
         });
         field.addEventListener("focusout", () => {
-          // Keep the field mounted while its virtual keyboard is being used.
+          // Palette pointer actions can briefly move focus to body while MathLive
+          // restores its internal input. Keep the equation through that transition.
           queueMicrotask(() => {
             if (
               field &&
               !field.hasFocus() &&
-              !document.activeElement?.closest(".ML__keyboard")
+              document.activeElement !== document.body &&
+              !document.activeElement?.closest(".ML__keyboard, [data-math-tools]")
             )
               end();
           });
@@ -175,7 +251,11 @@ export function mathLiveNodeView({
       field.hidden = false;
       field.focus();
       field.position = enterAtEnd ? -1 : 0;
+      rememberSelection();
+      activeEquations.set(editor, dom);
     } catch {
+      if (currentActivation !== activation || destroyed) return;
+      if (activeEquations.get(editor) === dom) activeEquations.delete(editor);
       active = false;
       dom.classList.remove("is-editing");
       display.hidden = false;
@@ -185,6 +265,57 @@ export function mathLiveNodeView({
       );
     }
   }
+  dom.addEventListener("dos-math-insert", (event) => {
+    const { pattern, bodySlot } = (
+      event as CustomEvent<{ pattern: string; bodySlot: number }>
+    ).detail;
+    void start().then(() => {
+      if (!field || !active || destroyed || !editor.isEditable) return;
+      if (mathSelection) field.selection = mathSelection;
+      const selected = field.getValue(field.selection, "latex");
+      const wrap = Boolean(selected && !selected.includes("\\placeholder"));
+      field.insert(mathTemplateSource(pattern, bodySlot, wrap), {
+        format: "latex",
+        insertionMode: "replaceSelection",
+        selectionMode: "placeholder",
+        focus: true,
+        feedback: false,
+      });
+      if (!wrap)
+        for (let i = 0; i < bodySlot; i++) field.executeCommand("moveToNextPlaceholder");
+      sync();
+    });
+  });
+  dom.addEventListener("dos-math-slot", (event) => {
+    const {
+      initial,
+      bodySlot = 0,
+      backward = false,
+    } = (
+      event as CustomEvent<{ initial?: boolean; bodySlot?: number; backward?: boolean }>
+    ).detail;
+    void start().then(() => {
+      if (!field || !active || destroyed || !editor.isEditable) return;
+      if (initial) field.position = 0;
+      navigatingSlots = true;
+      try {
+        for (let i = 0; i < (initial ? bodySlot + 1 : 1); i++) {
+          slotBoundary = false;
+          const command = backward
+            ? "moveToPreviousPlaceholder"
+            : "moveToNextPlaceholder";
+          field.executeCommand(command);
+          if (slotBoundary) {
+            field.position = backward ? -1 : 0;
+            field.executeCommand(command);
+          }
+        }
+      } finally {
+        navigatingSlots = false;
+      }
+      rememberSelection();
+    });
+  });
   dom.addEventListener("dos-math-focus", (event) => {
     void start((event as CustomEvent<{ backward: boolean }>).detail.backward);
   });
@@ -217,7 +348,9 @@ export function mathLiveNodeView({
     ignoreMutation: () => true,
     selectNode: () => {
       dom.classList.add("is-selected");
-      void start();
+      // Attribute updates reselect this atom while MathLive handles input.
+      // Refocusing/restoring here would overwrite the in-flight math selection.
+      if (!active) void start();
     },
     deselectNode: () => {
       dom.classList.remove("is-selected");
@@ -235,6 +368,8 @@ export function mathLiveNodeView({
     destroy() {
       editor.off("update", updateEditableState);
       releaseKeyboardContainer();
+      if (activeEquations.get(editor) === dom) activeEquations.delete(editor);
+      activation++;
       destroyed = true;
       active = false;
       field?.remove();
