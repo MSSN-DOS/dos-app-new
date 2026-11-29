@@ -146,7 +146,413 @@ Work top to bottom. Don't check a later phase's box before every task above it i
 - [x] P5-6 — `/admin/leaderboard` (separate Student/Aspirant rankings)
   - New `GET /api/admin/leaderboard?track=student|aspirant&week=` (admin-only): student track reads cgpa_records ranked by CGPA desc, aspirant track post_utme_scores by converted score desc; week defaults to most recent released week; response carries deduped released `weeks` list for the picker; tracks never merge (DESIGN.md §5). Colocated route test: 401/403/422 ×2, both happy paths, explicit-week, empty.
   - `src/app/(admin)/admin/leaderboard/page.tsx`: Student/Aspirant tabs, week select defaulting to most recent released week, ranked table (Rank | Name | CGPA or Post-UTME /100), loading/empty/error/retry states, TanStack Query + `apiFetch`.
-- **P5 live-verify fixes (2…14096 tokens truncated…baseline adoption if needed, migrate0016, set
+- **P5 live-verify fixes (2026-08-25):**
+  - `cgpa_records.cgpa_value` widened numeric(4,2) → numeric(5,2) in schema + migration `drizzle/0004_chilly_susan_delgado.sql` — a perfect 100.00 overflowed the old column and crashed release recompute. Migration 0003 (converted_score_50 widen) **and** 0004 now applied to the dev DB via `pnpm db:migrate`.
+  - Fixed pre-existing bug in `GET /api/quizzes` student branch: visibility conditions were AND-ed together (`general AND department-match…`) so the list was always empty; they are now OR-ed via `or(...accessConds)`. Colocated endpoint test (`src/app/api/quizzes/route.test.ts`) covers both branches incl. student scoping — earlier "no colocated test" flag is resolved.
+  - Live-verified in browser on dev DB: Student dashboard shows released CGPA ("100", week-labeled), registered-as block, semester pills, Topic/Course sections with Open link for released quiz; Aspirant dashboard shows Post-UTME "—", JAMB reg + aspiring-department block, empty-state quiz list (no semester pills); Admin leaderboard shows Student ranking (#1 / 100 / week of 2026-08-22) after exercising submit → held → release flow end-to-end, and correct empty states per track when nothing is released.
+
+> **P5-3 note:** `converted_score_50 = round(raw / 2)` is a placeholder pending explicit Board confirmation (`DESIGN.md` §5, `AGENTS.md` §6). Don't check this box as "fully done" without also flagging it back to the Board — code-complete and product-confirmed are different things here.
+
+## Phase 6 — Content / resources
+- [x] P6-1 — Supabase Storage bucket + folder-path helper
+  - `src/lib/storage/content-paths.ts`: pure §6 path builders (`resources/{faculty}/{department}/{level}/{semester}/{course}` / `resources/jamb/{subject}`, slugified segments) + unit tests.
+  - `src/lib/storage/supabase-storage.ts`: server-only Storage client over REST/fetch (no SDK dep), service-role key, **private** `resources` bucket (per DESIGN.md §11 "app-scoped access only" principle, confirmed by Board 2026-08-25); downloads go through 10-minute signed URLs generated at read time, never public links.
+- [x] P6-2 — `/admin/content` upload/post flow
+  - `POST /api/admin/content` (multipart for PDF → Storage at §6 path → `content_items`; JSON for article → body stored inline in `body_or_file_url` per DESIGN.md §6 dual-use column rule). Scope XOR enforced via Zod `superRefine` mirroring `content_items_track_check`; PDF validated at route boundary (type + 20 MB cap — size chosen 2026-08-25, spec gave no number). `GET` list w/ labels, `DELETE [id]` removes the Storage object too. Colocated tests (20).
+  - Page: type Tabs, title/file-picker/markdown body, Students-by-course vs Aspirants-by-subject scope Selects fed by the read-only structure endpoints, in-button uploading state, existing-content list with AlertDialog delete confirm. shadcn `textarea` installed.
+  - `apiFetch` extended: skips the default JSON Content-Type for FormData bodies so multipart boundaries work.
+- [x] P6-3 — `/resources` (Student + Aspirant versions)
+  - `GET /api/resources`: student branch mirrors `/api/quizzes` scoping exactly (profile 404, level + active semester via shared resolver, OR-ed dept/faculty/general/interfaculty visibility, optional `?courseId=`); aspirant branch lists JAMB-subject items (optional `?jambSubjectId=`). PDF rows carry a fresh signed URL (`fileUrl`) and never the raw object path; articles carry their markdown `body`. Colocated tests (7).
+  - Shared mobile-first page: course filter (students) / subject filter (aspirants), Download opens the signed URL in a new tab ("File unavailable" fallback if signing failed), articles expand inline via `<details>`, loading skeleton/empty/error-retry states, TanStack Query + `apiFetch`.
+  - FLAGGED (AGENTS.md §6): DESIGN.md §6 doesn't say what fills the faculty/department path segments for **general/interfaculty** courses (they have neither row); the storage path uses the course's `scope_type` as a stand-in. Cosmetic unless paths are ever surfaced to users — tighten if the Board cares.
+  - Live-verified end-to-end in browser on dev DB (2026-08-25): unauth 401s on both endpoints, admin publish (article + multipart PDF) → list → delete via UI, student scoping (rain-semester TST101 visible, harmattan MAT101 hidden, dept-2 empty), aspirant empty state + subject filter mode, and the full PDF path (multipart upload → Storage object `resources/department/mathematics/100/rain/tst-101/test-e2e.pdf` → signed URL download 200). Two storage-client bugs found & fixed during verification: Storage REST calls now send both `Authorization: Bearer` **and** `apikey` headers (new-style `sb_secret_` keys are rejected with "Invalid Compact JWS" without the apikey header), and `createResourceSignedUrl` prefixes Supabase's relative `signedURL` with `{url}/storage/v1` (the raw value has neither host nor prefix).
+
+- [x] P6-4 — Video links: Teacher submission + `/resources` playback
+  - **Applied and verified 2026-09-17.** `contentTypeEnum` gained `'video'`; `drizzle/0006_chemical_captain_midlands.sql` (`ALTER TYPE "public"."content_type" ADD VALUE 'video';`) was generated with `pnpm db:generate` and applied to the dev DB with `pnpm db:migrate`, and the enum was read back from `pg_enum` as `pdf, article, video` — so the feature is live, not inert. Note for the next person: the **first** `db:migrate` run exited 1 with no error text captured; the immediate re-run reported `migrations applied successfully!` and the read-back confirms the value landed. Unknown what the first run tripped on — if it recurs, capture stderr (`pnpm db:migrate 2>&1`).
+  - Gate: colocated tests 26 across the two teacher endpoints plus 23 for the parser, full suite 651/651, `pnpm lint` 0 errors, `pnpm typecheck` clean.
+  - **Board feedback closed (2026-09-17):** "Resource Links: along with PDFs and articles, we need to add video links… post videos to a Telegram group serving both JAMB and 100-level students… hard to organize." Hosting clarified to Google Drive.
+  - **Rule amendment, not a rule break.** `AGENTS.md` §3 and `DESIGN.md` §6/decision-4 previously said `content_items` is Admin-only, full stop. The reading adopted: a **link is not an upload** — no file, no Storage object, no `resources/{faculty}/…` path — so Teachers submitting video *links* honours the decision as written while `pdf`/`article` uploads stay Admin-only. Both docs amended with that reasoning rather than silently deviating.
+  - API: `POST/GET /api/teacher/resources` and `PATCH/DELETE /api/teacher/resources/[id]` — `requireAuth(["admin","teacher"])` + `ownershipScope` (teacher sees/edits only their own `uploadedBy`; admin bypasses). The create schema hard-codes `type: 'video'`, so a Teacher cannot reach `pdf`/`article` through this endpoint — asserted by a test. `POST /api/admin/content` gained a third track so Admin can post links too. Colocated tests for both teacher endpoints (26), plus a `lib/content/video-link.test.ts` (23).
+  - **Held-over decision resolved by the Board:** links go live on save, no approval queue (consistent with §3's "Teachers publish directly"); Admin can delete. Re-scoping is not offered — PATCH takes title + URL only, since a partial scope update would need the course-XOR-subject rule re-checked.
+  - **Google Drive specifics handled in `lib/content/video-link.ts`** (pure, unit-tested): `/view` share links are rewritten to `/preview` because Google refuses to frame `/view` — embedding the pasted URL gives a *blank box that looks loaded*, the most likely false "it's broken" report. Also normalises `/open?id=`, `drive.usercontent.google.com`, YouTube (watch/youtu.be/shorts/embed) and Telegram; Drive folders and Telegram posts return `embedUrl: null` (nothing to frame) and fall back to a link. Rejects non-http(s) schemes, so `javascript:`/`data:` URLs can't be stored and rendered as an href.
+  - **Semester exemption:** `/api/resources` filtered student resources on `courses.semester = activeSemester`; `video` rows now bypass that OR-ed, so a recorded lecture survives the Harmattan→Rain rollover while PDFs/articles still expire. FLAGGED (AGENTS.md §6): **this is not unit-tested** — it is a SQL-level condition and the shared route-test stub ignores `where()` arguments, so a test would pass vacuously and prove nothing. Needs live verification against the dev DB (submit a video in Harmattan, switch the semester to Rain, confirm the video persists and a PDF does not).
+  - UI: `/teacher/resources` (new `components/teaching/video-links-view.tsx`, shared-component pattern with `basePath`-style reuse in mind) + a "Videos" nav item; `/admin/content` gained a "Video link" tab; `/resources` renders a video row as provider badge + lazy-mounted inline player + "Watch" outbound link. The player iframe mounts only on tap — an always-on iframe per row would burn mobile data on page load.
+  - TODO(needs-board-decision): teacher nav now has **six** items in the mobile bottom bar; six is past the usual five-item ceiling for thumb reach. Consider moving Videos (or Results) behind the dashboard, or a "More" sheet.
+  - TODO(board-confirm): Drive rate-limits and quota-caps hotlinked video. It is a stopgap for a two-cohort audience, not a CDN — if video becomes core to study, the Board should price real hosting (or a YouTube channel) before students depend on it.
+
+## Phase 7 — Semester automation
+- [x] P7-1 — Static 2025/26 session calendar config
+  - `lib/semester/calendar.ts`: `SESSION_CALENDAR` (Harmattan Oct 20 → Feb 6, Rain Feb 23 → Jul 3) + pure `resolveSemesterForDate()` with both gap fallbacks (pre-session → Harmattan, inter-gap → just-ended semester, post-session → Rain). Was built during P3-6; verified this pass.
+- [x] P7-2 — `getActiveSemester()` resolver + tests (incl. gap-fallback)
+  - `lib/semester/index.ts`: reads the single `semester_settings` row, returns `manualOverride` only in manual mode, else date resolution. Unit-tested for override precedence, stale-override-in-auto, missing-row fallback, and all gap-fallback cases. Built during P3-6; verified this pass.
+- [x] P7-3 — `/admin/settings/semester` auto/manual toggle
+  - `GET/PATCH /api/admin/settings/semester` (admin-only): GET returns the row or the `{ mode: "auto", manualOverride: null }` default pre-first-write; PATCH upserts row id=1 via `onConflictDoUpdate`, stamps `updatedBy` from the session, and clears any stored override when saving auto so a stale override never implies it's in force. `semesterSettingsUpdateSchema` (`lib/validation/semester-settings.ts`): `.strict()`, manual mode requires an explicit override via `superRefine`.
+  - Page: Mode select (Auto calendar-driven / Manual override), override Select shown only in manual mode, live explainer of what drives the active semester, last-updated stamp, loading/saving/error/retry states, TanStack Query + `apiFetch`. Form values stay server-authoritative until edited (no effect-driven mirroring — `react-hooks/set-state-in-effect` forbids it); edits reset on successful save.
+  - Colocated route tests (12): GET row/default, PATCH upsert both modes, auto-clears-override asserted on the written values, 422 manual-without-override, 422 unknown mode / extra field, 401, 403.
+- [x] P7-4 — Audit pass: every active-semester filter uses the shared resolver
+  - Grep-audited: `getActiveSemester()` is called by every semester-scoped path (`/api/quizzes`, `/api/resources`, `/api/me`, `/api/admin/content`, `lib/quizzes/access.ts`). No file outside `lib/semester/` references `SESSION_CALENDAR` or `resolveSemesterForDate`; remaining `new Date()` uses are timestamping (`startedAt`/`submittedAt`/`releasedAt`) or the injectable `now` param of the quiz week-window helper — none derive the active semester inline. Audit clean, no fixes needed.
+
+## Phase 8 — Polish, admin directories, deploy
+- [x] P8-1 — `/admin/students`, `/admin/aspirants` directories
+  - APIs: `GET /api/admin/users/students` (search ilike name/identifier, faculty/department/level filters, latest CGPA per student from `cgpaRecords` last-week-per-user), `GET /api/admin/users/students/[id]` (profile + CGPA history + attempt history with Released/Held status — Admin is allowed to see held scores; the held-score rule binds Student/Aspirant clients only), `GET /api/admin/users/aspirants` (+latest Post-UTME converted /50), `GET /api/admin/users/aspirants/[id]`. All admin-only via `requireAuth`, Zod query validation (`lib/validation/users.ts`), paginated.
+  - Colocated route tests: 30 across the four routes + dashboard (happy paths incl. pagination slicing and null-history cases, no-second-select-on-empty, 422 invalid query/pagination/id, 404, 401, 403).
+  - Pages: `/admin/students` (search + Faculty/Department/Level selects, departments client-filtered by chosen faculty), `/admin/aspirants` (search only), plus `[id]` drill-downs showing stat cards, weekly histories, and attempt tables. Loading skeletons (`aria-busy`), error + Retry (`role=alert`), empty states with clear-filters actions on every page.
+- [x] P8-2 — `/admin` dashboard
+  - `GET /api/admin/dashboard` returns `{ counts: { students, aspirants, teachers }, pendingReleases }`; pendingReleases = submitted attempts with `releasedAt IS NULL`.
+  - Page replaces the placeholder: clickable stat cards → directories/teachers, pending-releases card with count pill + "Review releases" → `/admin/scores/release`, quick actions (Upload PDF/Article → content, Manage Teachers).
+- [x] P8-3 — Empty/loading/error states across all pages
+  - Audited every client page using TanStack Query (23 files): all have loading (`isPending` skeletons), error (`isError` + retry or inline alert), and empty-state handling where a list can be empty. Form-style pages (onboarding, semester settings) intentionally have no list-empty state.
+- [x] P8-4 — Accessibility pass
+  - New pages: every input/select paired via `Label htmlFor`; ≥44px (`min-h-11`) touch targets; focus-visible rings on interactive cards/links; `aria-busy` loading regions, `role=alert` errors, `role=status` warnings, `aria-live=polite` quiz timer; lists use `role=list` / table semantics with `aria-label`s; pagination `<nav aria-label>`.
+  - Quiz flow re-checked: native radio inputs inside labels (keyboard-navigable), fill-in-blank inputs have `aria-label` per blank, submit confirm dialog via shadcn AlertDialog (focus-trapped).
+- [ ] P8-5 — Vercel production deploy (needs user involvement: Vercel project + env vars)
+  - **The deploy does not run migrations.** Vercel builds the app; it never touches the database. `pnpm db:migrate` is a manual step against whatever the connection string points at. A deploy whose code expects a column the database lacks fails at query time, not at build time — a green build proves nothing about schema state.
+  - **Open risk at 2026-11-11: `0009_fast_white_queen.sql` has not been applied to the production database** (no record of it being applied anywhere; the repo only records dev applications of 0003/0004/0006). Production serves `main`, which is 9 commits behind `ariori-dev-sync` and therefore predates the code that selects `matric_number`/`jamb_reg_number` — that is the *only* reason login still works there. When `main` takes the P10 merge and redeploys, every login and signup 500s until the two columns exist. Apply `0009` before, or in the same window as, that merge.
+  - Pre-flight before applying: read `count(*)` from `drizzle.__drizzle_migrations`. If `0009` is already listed, stop. If the table exists and stops at `0008`, `pnpm db:migrate` is the correct route. If the table does not exist at all, `db:migrate` would replay `0000`–`0008` and fail on "relation already exists" — in that case run `0009`'s four statements directly (2 `ADD COLUMN`, 2 `ADD CONSTRAINT`; additive, no data loss, but not re-runnable — a second run errors on "already exists").
+- [ ] P8-6 — Replace placeholder logo (not launch-blocking)
+
+## Phase 9 — Admin-controlled Course Quiz availability
+- [x] P9-1 — Admin can override the weekly Course Quiz window per quiz (Board request 2026-09-28)
+  - **Decision change:** DESIGN.md decision #6 was "Fixed: opens Saturday 00:00, closes Sunday 23:59". It is now a *default* that an Admin can override per quiz. Amended the decision row, the §4 cadence row, the §11 API map, and the §13 changelog.
+  - Schema: `quizzes.opens_at` + `quizzes.closes_at`, both nullable timestamps, plus a `quizzes_window_check` CHECK (`closes_at > opens_at` when both set). Migration `0008_handy_marvel_apes.sql` — additive only, no drops/renames. `quizzes` already had RLS + deny-all, so no new policy.
+  - Resolver: `lib/quizzes/window.ts` — new `resolveCourseQuizWindow(weekStart, override)` returns the effective instants (override wins per-side, falls back to Sat 00:00 → Mon 00:00 WAT). `isCourseQuizWindowOpen` takes an optional 4th `override` arg, so the existing 3-arg call signature and tests are unchanged.
+  - API: `PATCH /api/admin/quizzes/[id]/window`, body `{ opensAt, closesAt }` (both nullable; both null = clear the override). Admin-only via `requireAuth(request, ["admin"])`. 422 with `error.details` when close ≤ open, 404 unknown quiz, 409 on a Topic Quiz ("Only Course Quizzes have an availability window"). Colocated `route.test.ts`: 10 cases.
+  - Enforcement: all three window checks in `api/quizzes/[id]/attempt/route.ts` now pass the override (`:232` stale-attempt auto-submit, `:252` block starting an attempt, `:481` block submitting). The 409 message distinguishes an admin-set window from the default so students aren't told "Saturday-Sunday" when it isn't.
+  - UI: `components/admin/quiz-availability-panel.tsx`, rendered from the shared `QuizBuilderView` **only** when `basePath.startsWith("/admin")` and the quiz is a Course Quiz — Teachers never see it. Two `datetime-local` inputs (opens/closes), Save + "Reset to default", all times shown and parsed in `Africa/Lagos` explicitly so a Nigerian admin isn't shown their device timezone instead of WAT. TanStack Query mutation + `apiFetch`; local edit state held separately so there's no effect-driven mirroring.
+  - Tests: `lib/quizzes/window.test.ts` +8 cases (early open, default close retained, early close, extension past Monday, clearing, degenerate close≤open, topic-quiz immunity, `resolveCourseQuizWindow` defaults). Full suite 723 passed / 61 files.
+  - Spec gap closed (2026-11-19): `.agents/design/screens-admin.md` now carries an
+    `/admin/quizzes` entry (list, create sheet, builder pointer) plus a shared-authoring
+    note covering `/admin/topics` and `/admin/questions`, which reuse the teacher views
+    for the same reason. The panel follows the existing page's token vocabulary
+    (`border-line`/`bg-panel`/`text-ink`/`bg-brand`) rather than inventing a new admin
+    pattern.
+
+---
+
+## Phase 10 — Dual Student identifiers
+- [x] P10-1 — Students can sign up with a Matric Number **or** a JAMB Registration Number, and attach the other later (Board decision 2026-11-10)
+  - **Decision change:** DESIGN.md decision #3 now says a Student may register with either identifier and add the missing one from `/account/identifiers`; login matches all three columns. Aspirants stay JAMB-only. Also replaced the two-shape JAMB rule (8+2 *or* 12+2) with a single 12-digit-year + 2-letter shape — the 10-character form is rejected everywhere now, aspirants included.
+  - Schema: `users.matric_number` + `users.jamb_reg_number`, both `VARCHAR(50) NULL UNIQUE`, aliases for login next to the existing `NOT NULL UNIQUE` `users.identifier` (the signup value, unchanged). Migration `0009_fast_white_queen.sql` — additive only (2 `ADD COLUMN`, 2 unique constraints). `users` already had RLS + deny-all, so no new policy. **No backfill** — existing rows keep `identifier` only and can add their other value from the account page.
+  - Validation: `lib/validation/identifiers.ts` — `jambRegNumberSchema` narrowed to `^\d{12}[A-Z]{2}$`; `identifierTypeFor()` unchanged and remains the only place that decides which format an input is. `registerSchema` uses it for Students (either) and `jambRegNumberSchema` for Aspirants. New `addIdentifierSchema` with a `superRefine` that rejects anything matching neither format.
+  - API: `POST /api/auth/register` mirrors the entered value into its column and 409s on any unique violation. `POST /api/auth/login` matches `identifier OR matric_number OR jamb_reg_number`, preferring the `identifier` hit on a tie. New `PATCH /api/me` (student-only): fills whichever column is empty; 409 on a value already on the account, 409 on a type already set, 409 on a value another account holds, 404 unknown user. Adding is one-way — no edit, no removal.
+  - UI: `/account/identifiers` (`AuthCard`, TanStack Query) shows both values with a form for only the missing one; linked as **Login details** in the student user menu, role-gated because that menu also renders in the teacher shell. Register form's identifier label/hint now describes both formats for Students.
+  - Tests: new `api/auth/register/route.test.ts` (429/422×3/201×3/409), new `api/auth/login/route.test.ts` (429 with `Retry-After`, 422, 401×3, 200×2, plus a column-walking assertion that the WHERE clause touches all three alias columns), `api/me/route.test.ts` +10 PATCH cases, `identifiers.test.ts` rewritten for the single JAMB shape. Full suite 748 passed / 63 files (was 723/61).
+  - Left alone deliberately: `src/scripts/flush-dev.ts` still lists `12345678AB` — that list keys into rows that already exist in dev, it doesn't create identifiers, and login doesn't format-validate, so an old dev account stays reachable. Rewriting it would only break the "all keepers present" guard.
+  - Spec gap closed: `.agents/design/screens-auth.md` now has entries for both `/account/password` (written from the existing P2-7 page, so it documents shipped behavior rather than new decisions) and `/account/identifiers` (this task).
+  - Case handling (follow-up, 2026-11-11): uppercase letters are part of the format, but typing lowercase must never be the reason a student is rejected. Both `identifiers.ts` schemas now `.trim().toUpperCase()` **before** the regex and return the normalised value; `registerSchema` / `addIdentifierSchema` upper-case `identifier` so the route writes the uppercase form; register, sign-in and `/account/identifiers` convert as the user types. Sign-in compares `upper(column) = upper(input)` on all three columns (and in the tie-break `case when`) rather than only upper-casing the input, because a seeded/hand-set `BOOTSTRAP_ADMIN_IDENTIFIER` never went through these schemas — the cost is that one lookup can't use the unique index, acceptable at this table size and already rate-limited per identifier. Tests extended: lowercase in / uppercase stored on register and `PATCH /api/me`, lowercase login normalisation, lowercase `identifierTypeFor`. Full suite 752 passed / 63 files.
+
+---
+
+## Phase 11 — Withdrawn database keep-alive
+
+- P11-1 — Withdrawn by the Board on 2026-11-13. Removed the unauthenticated database
+  probe route and its endpoint tests. `vercel.json` and its cron configuration were
+  already absent from this checkout. No external uptime-monitor configuration is
+  managed by this repository.
+
+---
+
+## Phase 12 — Quiz authoring rebuild (details, settings panel, question builder)
+
+Rebuilds the Teacher/Admin quiz-authoring surface to the QuizBoot reference. The Phase 12 continuation in PLAN.md authorizes this work independently of deployment and logo tasks.
+
+Scope decisions taken before any code:
+- Shipping types are True/False, Multiple choice, Fill in the gap, Passage and manually graded Essay. The current explicit request supersedes the earlier deferral of essays and quiz images. Cover/inline images use private Supabase Storage through authenticated quiz endpoints; this does not widen resource PDF/article upload permissions.
+- Signed-in-only access remains. Omit Public/Private controls; the existing visibility column is retained for compatibility and does not widen access.
+- Scores use configured marks. Gaps remain trimmed, case-insensitive exact match, all-or-nothing. Wrong objective answers lose the question's full marks when deductions are enabled; unanswered questions earn zero, essays receive no automatic deductions, and final percentages are floored at zero. Admin release remains required after grading is complete.
+- Excluded: Audio Response, paid/challenge/prize quizzes, premium badges, likes, comments, sharing, leaderboard additions, 50:50, auto-answer, extra time, result images/quotes, "Teleport Questions", AI-provider connect banners and spreadsheet import.
+- Teacher-owned scheduling **replaces** the `weekStart`-derived Course Quiz window that P9-1 let an Admin override. It writes the same `opens_at`/`closes_at` columns, so the resolver and the P9 panel keep working; the DESIGN.md §8 note about the derivation being a default now needs a teacher-owned-window sentence.
+
+- [x] P12-1 — Pure helpers for marks, duration and settings validation
+  - `lib/quizzes/marks.ts`: `distributeMarks()` hands out integers with the remainder to the **earliest** questions (10 over 3 → 4/3/3) and rejects a total below the question count rather than creating 0-mark questions the publish validator would then have to special-case. `sumMarks()` for the live total.
+  - `lib/quizzes/duration.ts`: seconds are the stored unit because the duration control is three selects, so minutes alone would silently drop a value the form let someone enter. `composeDurationSeconds` / `splitDurationSeconds` / `formatDurationSeconds`.
+  - `lib/validation/quiz-settings.ts`: the `questionDraftSchema`/`questionPublishSchema` two-level pattern extended to the settings panel. `focusLossPolicyFor()` maps "permit losing focus" to `warn` (not permitted) / `ignore` (permitted) and **never** `auto_submit` — a stray tab switch should cost a warning, not a submitted attempt.
+  - Deviations flagged, not silently taken: `shuffleQuestions` and `shuffleOptions` are two toggles even though the reference shows one line (shuffling answers only is a different, reasonable choice); and the two "show after" controls share one `review_policy` enum because both answer the same *when* question.
+  - 31 tests; `tsc --noEmit` and eslint clean.
+
+- [x] P12-2 — Schema + migration `0010_yellow_jack_flag.sql`
+  - `quizzes` gains `visibility` (`private` default, so a half-built quiz is never listed), `shuffle_questions`, `shuffle_options`, `allow_resume`, `auto_next_question`, `require_login_to_attempt`, `show_answers_after`, `show_result_after`, `show_calculator`, `deduct_marks_for_wrong`, and `time_limit_seconds`.
+  - `time_limit_seconds` is **nullable** (null = untimed) because duration is optional, but `time_limit_minutes` stays `NOT NULL` and deprecated: the migration backfills every existing quiz from `minutes * 60`, so no already-timed quiz reads as untimed. The backfill is hand-added to the generated file (a data migration can't be expressed in the schema DSL — same precedent as `0001`'s `REVOKE`). **Follow-up, not done here:** dropping `NOT NULL` on `time_limit_minutes` so a genuinely untimed quiz can be saved; today every consumer still reads minutes, so loosening it means touching the attempt route's expiry maths in the same change.
+  - `questions` gains `reason_rich_text` (revealed only when the quiz shows answers) and `passage_id`.
+  - `quiz_questions` gains `sort_order` (drag-reorder had nothing to persist — the join table had no order column at all) and `marks` (integer; marks are whole numbers everywhere else), plus a `marks >= 0` check.
+  - New `passages` table (course/xor/jamb track, matching `questions`' discipline) and `user_preferences` (`user_id, key` → `jsonb`) for "save as my defaults" — keyed so a new default never needs a migration. Both ship with RLS enabled and the deny-all `anon`/`authenticated` policy in the same migration.
+  - No `question_type` enum change: True/False and Multiple choice are `options` rows, Fill in the gap is `fill_in_gap`, Passage is the new table.
+  - Applied to the **dev** database only. Verified after: 8/8 quizzes carry `time_limit_seconds`, both tables and both policies present.
+
+- [x] P12-3 — Shared Zod schemas for quiz details and questions (draft + publish), including the True/False variant and Passage sub-questions
+  - `lib/validation/primitives.ts` holds the two things the new schemas share: `nullableId` (a select emits `""`, the DB needs `null`) and `RICH_TEXT_MAX_LENGTH = 20000`. The old inline `nullableId` copies in `questions.ts`/`quizzes.ts` were left alone so this change stays additive. Description/instructions ceilings rose 2000/5000 → 20000 to fit markup — a raising change never rejects a row that already saved, which is why it's safe to take now.
+  - `lib/validation/quiz-details.ts` is a **single** `quizDetailsSchema`, not a draft/publish pair. The only genuinely publish-only constraints are quiz-wide (at least one question, marks ≥ 1), and those belong to the payload schema; a two-level split here would have been pattern-matching without a rule behind it. `passMark` defaults to 60 and can never be `null` because `quizzes.pass_mark` is `NOT NULL` — a cleared field fails as "at least 1%" rather than silently becoming 60. `durationSeconds` is `null | 1..MAX_QUIZ_DURATION_SECONDS`, importing the ceiling from `duration.ts` so a value the selects can display is never rejected on save.
+  - `lib/validation/passages.ts` does keep the draft/publish pair: a passage saves half-written, but publish blocks empty/whitespace body text. Its local `requireSingleTrack` mirrors the `passages_track_check` DB constraint rather than trusting the UI.
+  - `lib/validation/quiz-questions.ts` is the builder payload. `quizQuestionDraftSchema`/`quizQuestionPublishSchema` deliberately **omit track fields** — the quiz owns the track and the server stamps it, so a mismatched `courseId` on a card can't exist. Answer rules are delegated to `checkAnswerPayload` (now exported from `questions.ts`) instead of duplicated. `quizDraftPayloadSchema` still demands a title (`quizzes.title` is `NOT NULL`) while allowing zero or incomplete questions; `quizPublishPayloadSchema` demands ≥ 1 question and full per-question completeness, and its issue paths carry the question index so the UI can point at the offending card. `collectQuizPublishBlockers()` flattens that into `path: message` pairs for the blockers summary and returns `[]`/non-throwing on junk input.
+  - `questions.ts` refactor: `optionInputSchema`/`blankInputSchema` exported, `passageId` and `reasonRichText` added, duplicated option/blank rules replaced by the single `checkAnswerPayload`.
+  - **True/False got no schema variant** — the generic options rules (≥ 2 options, exactly one correct, all non-empty) already cover it, so True/False stays a UI preset. A test pins that so nobody adds a redundant branch later.
+  - Deliberately not validated: `[gap]` marker count against blank count. Grading keys on `blankIndex`, matching the existing question-bank model; every stored blank must have an answer when publishing, and incomplete drafts remain saveable.
+  - 90 tests across 6 files; `tsc --noEmit` and eslint clean.
+- [x] P12-4 — Rich-text editor (Tiptap + KaTeX) and the `sanitizeRichText` allowlist expansion (code, blockquote, hr, highlight, sub/sup, math)
+  - Shared click-to-edit/fullscreen editor with formatting, safe LaTeX/MathML, pasted-HTML sanitization and a private-image upload adapter. Reuses the existing Tiptap packages so there is one extension/renderer model. Full suite: 74 files / 904 tests passed; editor-stage typecheck and lint passed (one pre-existing client-fetch navigation warning). Image API and page wiring remain P12-7/P12-8.
+- [x] P12-5 — Question builder UI: numbered collapsible cards, type-chooser modal, dnd-kit reorder with keyboard sensor, marks Apply, bulk delete/duplicate, empty state
+  - Five-type chooser, rich-text cards, passage groups/sub-questions, essay badge, single-answer selection, gap answer fields and inline publish errors. Passage-aware reordering preserves child order; keyboard sensors and move buttons are available. Full suite above passed; focused builder/schema/interaction checks: 3 files / 34 tests; typecheck and lint passed. Components await P12-8 page wiring; essay persistence/manual grading await P12-7.
+- [x] P12-6 — Settings panel: searchable collapsible groups, ★ pinning, per-user defaults
+  - Settings metadata/search, WAT scheduling fields, fixed signed-in access, Admin-release explanation, authenticated per-user preferences GET/PUT and TanStack hooks. Defaults clear quiz-specific dates. Endpoint/scheduling/schema checks: 3 files / 24 tests passed; typecheck and lint passed (existing client-fetch warning). Page integration remains P12-8.
+- [x] P12-7 — API routes for quiz details, per-question marks/order, passages and user preferences (each with the AGENTS.md §5 endpoint test)
+  - Transactional builder GET/PUT, revision conflicts, per-quiz questions/passages, authenticated private-image upload/removal, teacher essay grading, weighted scoring helper, shared strict publish gate for legacy clients and grading-before-release enforcement. Generated 0011_colorful_odin.sql adds RLS-protected quiz_images, essay enum, stable image paths, revisions, nullable minutes, response text/awards and attempt snapshots. Applied to the user-confirmed development database during P12-8 on 2026-11-14. Seven affected endpoint files / 106 tests passed; weighted/schema checks 3 files / 53 tests passed; typecheck and lint passed.
+- [x] P12-8 — Wire the pages (sticky save bar, Preview) and update `.agents/design/screens-teacher.md`
+  - Teacher/Admin builders now load the revisioned document and wire details, covers, all five question types, marks/order, settings/defaults, sticky draft/publish actions, inline errors, blocker summary, student Preview and essay grading. New quiz creation applies the current user's saved defaults, fresh schedule dates, optional duration and a 60% pass mark. Existing Admin availability controls remain available on published Course Quizzes.
+  - Student/Aspirant flow shows the introduction before Start/Resume, renders rich options, passages and manual essays, supports optional seconds-based timing, calculator and automatic next, serializes saved progress before submission, restores saved answers, and provides gated reviews immediately after submission and through History. History now omits held Topic Quiz scores, pending manual scores and hidden results. Admin release and signed-in academic scope remain enforced; no Public/Private UI.
+  - Documentation: teacher and student screen specs plus DESIGN.md updated for the approved marks/manual-grading/scheduling rules. Engineering onboarding still omits only the legacy Engineering faculty; the complete Faculty of Engineering and Technology remains. Served import levels are 100L/200L. Withdrawn keep-alive route remains removed; vercel.json is absent.
+  - Final gates: `pnpm test --maxWorkers=4` passed 87 files / 999 tests; `pnpm typecheck` passed; `pnpm lint` passed with the existing client-fetch navigation warning only. Heavy builder composition tests use a 15-second timeout after the five-second timeout was reproduced under local load; their behavior assertions pass.
+  - Local browser verification with synthetic API fixtures (no e2e framework added): 390px mobile and 1280px desktop in both themes, no horizontal overflow, 44px visible button/input/switch targets, modal focus/Escape, saved essay/passage rendering, and held review without score. Mobile attempt actions were moved above the existing bottom navigation; shared sidebar targets were increased to 44px. Screenshots are in the temporary dos-quiz-verify directory.
+  - Deployment remains P8-5. 0011 was applied only to the confirmed dev database; production needs its pending migrations before deploying this code. All explicitly excluded payment/social/premium/AI/add-on/audio/import features remain out of scope.
+
+---
+
+- [x] P12-9 — Complete and verify quiz functional integration
+  - 2026-11-15: verified real exported route handlers with custom JWT, Drizzle and
+    private Supabase Storage on the user-confirmed development database using
+    `src/lib/db/verify-quiz-integration.ts --development`. Defaults/pins, lenient
+    drafts, strict publish, auth/revision conflicts, all five types, passages,
+    marks/order, uploads/downloads and unused cover cleanup passed. Synthetic
+    records and Storage objects were removed by exact IDs after each run.
+  - Attempt start/progress/resume preserved shuffle order and original start time.
+    Image renewal preserved local draft/answer state and excluded explanation-only
+    images. Weighted full-mark deductions, all-or-nothing gaps, manual essays,
+    Admin release, Post-UTME, academic scope, seconds/math persistence, saved
+    expiry submission, hidden history/results and Topic exclusion from CGPA passed.
+  - Fixed slow full-quiz saves with batched persistence, rejected duplicate card
+    identities, added private image-link renewal, allowed unused cover cleanup
+    after publish, and bounded Storage/DB connection waits. Regression tests cover
+    these changes. Full suite: 90 files / 1,020 tests passed; typecheck passed;
+    lint passed with only the existing client-fetch navigation warning.
+  - Actual local browser typing, LaTeX insertion, answer selection, draft save and
+    publish passed through real HTTP APIs, with database assertions and cleanup.
+    Both themes were checked with the site toggle after rendering settled: text
+    and equations measured 17.4:1 light / 16.2:1 dark contrast, no mobile overflow.
+    The earlier dim screenshot was captured during the theme transition.
+  - Restored only the generated next-env.d.ts dev-path delta; final typecheck and
+    diff whitespace checks passed. Production deployment remains out of scope.
+  - Dev schema drift: courses.session_id is NOT NULL in the database but absent
+    from schema/courses.ts and DESIGN.md. Quiz verification reads an existing
+    eligible Board course; it does not invent a session or change that schema.
+    TODO(needs-board-decision): reconcile academic-session schema separately.
+
+- [x] P12-10 — Mobile-first quiz list, builder and Add Question dialog
+  - Quizboot reference applied with DOS tokens: compact quiz rows, working search,
+    Course/Topic/Drafts filters and pagination, and responsive New Quiz creation.
+    Shared Zod filters and Drizzle list helpers preserve Teacher ownership and escape
+    literal search characters. Subject/topic loading and retry states remain usable.
+  - Questions/Settings/Results tabs preserve the draft payload. Questions includes
+    count/marks/exact-duration summaries and compact collapsible cards; Settings holds
+    details and grouped controls; Results reuses released-only performance and manual
+    essay grading. Sticky save actions stay above phone navigation.
+  - Reused the generated shadcn Switch with 44px clickable Labels. The shared five-type
+    chooser and bank picker use phone sheets and centered larger dialogs. Chooser
+    header stays fixed, choices scroll without clipped descriptions, and Essay retains
+    its manual-grading badge. Teacher header links are compact below 960px to fix
+    existing tablet overflow; accessible names and the current shell are retained.
+  - Native Edge verification: 32 list/create/chooser/settings checks at 320/390/768/1280px
+    in both actual themes passed, with screenshots inspected. No horizontal overflow,
+    dialogs inside the viewport, 44px targets, focus/Escape/restoration, all five types,
+    passage children, tab state, draft payloads, search/draft filters and held results
+    passed using synthetic intercepted APIs without database writes.
+  - `pnpm test --pool=threads --maxWorkers=4`: 100 files / 1,122 tests passed
+    (500.83s total; assertions 74.37s). Final typecheck and lint passed; lint retains
+    only the existing client-fetch navigation warning. No new dependencies or migration.
+  - Security prerequisite committed separately as 0627fb8: restored clean tooling
+    configs/secret ignores from bde784d and preserved detected auto-run artifacts in a
+    temporary quarantine directory. The repository/pre-commit guard passes.
+  - Create-flow pass (2026-11-19): `new-quiz-dialog.tsx` rebuilt in two numbered Quizboot
+    sections — brand header, "Quiz basics" (title + quiz type) and "Scope & schedule"
+    (Students/Aspirants, course or JAMB subject, topic, week), a live summary card and a
+    sticky Cancel / Create footer. Phone bottom sheet, centred dialog from md up.
+    Course Quiz is preselected with `weekStart` on the next Saturday; choosing Topic
+    forces course scope and clears any JAMB subject so Topic + Aspirant is unreachable.
+    Readiness reuses `quizCreateSchema` (the route's own schema); catalogue and topic
+    failures each have a Retry. New `lib/quizzes/saturday.ts` (`nextSaturday`,
+    `isSaturday`). `new-quiz-dialog.test.tsx` adds 5 interaction tests (defaults,
+    Topic/JAMB prevention, arrow-key radio navigation, create payload, catalogue retry).
+    Headless Chrome at 320/390/768/1280: no horizontal overflow, no targets under 44px,
+    sheet/dialog inside the viewport, sticky footer visible. Full suite 109 files /
+    1,191 tests, typecheck clean, repo lint clean apart from the existing
+    `client-fetch.ts` navigation warning. No new dependency, no migration.
+
+- [x] P12-11 — Complete Quizboot authoring features, authorized 2026-11-16
+  - Board confirmed Multi-answer and Numeric questions, autosave, editable header
+    title, per-question shuffle, limited attempts, science palettes, real result charts,
+    Print/PDF and Unpublish. This supersedes earlier reference exclusions.
+  - Shared schemas/data model first, then persistence/runtime/grading, UI and tests.
+    Detailed progress: QUIZ-UI-TODO.md. Scores remain held until Admin release.
+  - Board confirmed Unpublish: hide new access, allow started attempts to finish,
+    and permanently lock attempted content. Republish restores access. No quiz versions.
+  - Board confirmed exact-match gaps without alternatives, independent bank copies,
+    and Admin-only score release. Spec corrections preserve DOS tokens and accessibility.
+  - Completed shared active-field toolbar, inline gaps, science slots, released-data
+    charts, A4 pagination and direct PDF. Generated migrations 0013/0014 applied to dev.
+  - Verified: full suite 108 files / 1,186 tests; final focused grading/lifecycle,
+    science/autosave/export tests; lint (one existing navigation warning) and typecheck.
+    Real dev API/Storage checks passed, including exact-set/tolerance grading, limits,
+    Unpublish/Republish and cleanup. Browser verified New quiz creation, focused-option
+    toolbar, autosave, mouse/touch reorder, 320/390/768/1280px in both themes and an
+    actual four-page PDF download. PDF is rasterized; production was not modified.
+
+## Phase 13 — Admin student lifecycle: deactivate and hard delete
+
+Board decision (2026-11-15): an Admin can take a Student out of the platform at any time — no
+state-based blocking, no approval queue. Deactivate is the reversible default; hard delete is
+permanent and lives behind a separate confirmation. Deleting a Student deletes their performance
+records with them (Students author no quizzes/topics/content, so unlike Teacher deletion there is
+nothing that legitimately blocks it). Held scores do not block deletion: an orphaned unreleased
+attempt could never be released to anyone. Past-week leaderboard rows change after a hard delete
+because rankings are computed live from `cgpa_records` — accepted, and warned about in the dialog.
+
+- [x] P13-1 — Live account state in `requireAuth()` (existence + `is_active` in the roles query) and a guard unit test
+- [x] P13-2 — `PATCH /api/admin/users/students/[id]` accepting `{ isActive }`
+- [x] P13-3 — `DELETE /api/admin/users/students/[id]` transactional hard delete in FK order
+- [x] P13-4 — `/admin/students` status filter + badge, Deactivate/Reactivate action, typed-identifier delete dialog
+- [x] P13-5 — Endpoint tests: 401, 403, happy paths, 422 `error.details`, 404; status-filter test
+
+## Phase 14 — Question-bank types and private images
+
+Requested scope: question bank only, all five reference types and images working.
+Progress checklist: `QUESTION-BANK-TODO.md`. Todoist sync is unavailable because
+this session has no Rube/Todoist connector.
+
+- [x] P14-1 — Shared schemas, private image table and generated migration
+  - Generated/applied additive `0012_common_talos.sql` on the confirmed dev DB.
+    Private question_images has RLS and a deny-all policy; bank_revision detects
+    stale saves. Shared draft/publish validation covers all types and passage groups.
+    Full suite 92 files / 1,049 tests passed; typecheck and lint passed (existing warning).
+- [x] P14-2 — Transactional document and private image APIs with endpoint tests
+  - Authenticated transactional document CRUD, owner-scoped image upload/renew/delete,
+    exact image-source validation, revision conflicts and reference blocks. Private
+    images and passage/essay groups copy independently into quizzes. Real dev API/JWT/
+    Drizzle/Storage verification passed and cleaned all synthetic fixtures. Full suite
+    96 files / 1,093 tests passed; typecheck and lint passed (existing warning).
+- [x] P14-3 — Reference modal and functional bank editor
+  - All five cards open functional editors. Reused Tiptap/KaTeX for questions,
+    options, explanations and passages; private uploads and signed-link renewal,
+    radio answers, gap answers, manual essays and group draft/publish are connected.
+    Existing bulk entry and science palettes remain. Browser chooser checks passed
+    at 390/1280px in both themes, including focus, Escape and 44px targets. Full
+    suite passed: 99 files / 1,112 tests using thread workers; lint/typecheck passed.
+    Corrected a loader timer assertion and the quiz-render test's Windows timeout
+    during the required full-suite checks without changing their product behavior.
+- [x] P14-4 — Live/visual verification, required checks and documentation
+  - Real dev JWT/Drizzle/Storage integration verified all five types, lenient
+    drafts, strict publishing, revisions, protected images and independent quiz
+    copies. Real HTTP/browser checks verified all five editor entry points and
+    saved documents, Tiptap typing, LaTeX and image insertion, draft reload and
+    publishing. Checked 390px/1280px layouts, both themes, 44px targets (including
+    radio labels), focus/Escape and no horizontal overflow after animations settle.
+    Synthetic fixtures and Storage objects were removed after each verification.
+  - Full suite: `pnpm test --pool=threads --maxWorkers=2` passed 99 files / 1,112
+    tests. Typecheck and lint passed; only the existing client-fetch navigation
+    warning remains. Thread workers avoided local fork-startup timeouts. Updated
+    DESIGN, screen specs, README and QUESTION-BANK-TODO. Todoist sync remains
+    unavailable without the Rube/Todoist connector; no production deployment.
+
+## Phase 15 — Loading states
+
+Board request (2026-11-15): port the three loading states from the supplied reference file (`DOS Site Loader.html`) — the page loader, the skeleton shimmer and the busy-button spinner — and nothing else. Motion is not a new design direction: it fills the gaps where the app previously showed nothing or a bare pulse.
+
+- [x] P15-1 — Motion foundation in `globals.css`
+  - `--dos-shimmer` added to both `:root` and `.dark` (the skeleton sweep is the one colour a token didn't already cover); `--font-brand` maps the brand wordmark to the already-loaded Fraunces face, matching the reference's serif `.brand`.
+  - Keyframes `dos-flip`, `dos-bob`, `dos-slide`, `dos-sweep`, `dos-rot` plus unlayered `.dos-page-loader` / `.dos-book*` / `.dos-progress` / `.dos-shimmer` / `.dos-spinner` classes. Unlayered on purpose: the repo-wide `@layer base` reduced-motion rule would otherwise beat a layered fallback.
+  - Reference bug fixed rather than copied: `.leaf:nth-child(3|4)` never matched (children 3 and 4 are the two `.half` elements), so all three leaves flipped in unison. Leaves are staged by `data-leaf="1|2|3"` instead.
+  - `prefers-reduced-motion: reduce` keeps the layout: third leaf pre-flipped, progress bar held at 60%, shimmer and spinner stilled. No frozen empty bar that reads as "stuck".
+  - The `.dos-page-loader` radial wash is a scoped exception to the "one signature surface" rule in DESIGN.md §12 — it is part of the supplied reference, it is token-derived, and it exists only inside the loader.
+
+- [x] P15-2 — `PageLoader` in `components/shell/`
+  - Brand + optional role pill, 176×112 book with two halves and three staged leaves, bobbing accent spark, sliding progress bar, status line cycling every 1800 ms inside `role="status" aria-live="polite"`.
+  - `fullScreen` for gates (`min-h-dvh`), shorter block for route segments (`min-h-[60dvh]`), so a segment loader doesn't push the shell's chrome around.
+  - `statusMessageAt()` is exported and pure (trunc, modulo, negative and empty-list safe) so the rotation is unit-tested instead of being asserted through a 1.8 s timer.
+  - Copy stays honest: the messages are generic because the loader cannot know what is actually loading.
+
+- [x] P15-3 — Route loaders and auth gates
+  - `loading.tsx` for the root, `/admin`, `/teacher` and the student/aspirant group; `RequireRole` and `NotFoundShell` render `PageLoader` instead of their old placeholder text.
+  - `FullPageLoading` in `auth-card.tsx` had zero importers and was deleted rather than reimplemented — two loaders would drift apart.
+
+- [x] P15-4 — Shared `Skeleton` upgraded to `.dos-shimmer`
+  - One primitive change covers all existing skeleton callers; no per-page skeleton components were added.
+
+- [x] P15-5 — `Spinner` atom in `components/ui/` and busy-button swaps
+  - shadcn ships no spinner primitive, so this is the sanctioned hand-rolled case. The ring is `currentColor` with a transparent top border, so one class reads correctly on primary, outline and ghost buttons without variants.
+  - Swapped the ad-hoc lucide `Loader2` in login, register, onboarding, password and identifiers. `rich-text-editor.tsx` keeps its icon: it is another session's uncommitted file and does not belong in this change.
+
+- [x] P15-6 — Tests and documentation
+  - `page-loader.test.tsx` covers the rotation helper (order, wrap, negative/fractional ticks, empty array) and the rendered loader (polite live region, 1800 ms advance, role pill, `fullScreen` height, custom messages).
+  - `DESIGN.md` §12 gained a motion subsection recording the three states, the token mapping and the reduced-motion contract.
+
+## Phase 16 — Sync cleanup and quiz-only question authoring
+
+## Phase 17 — Course session repair and related details
+
+- [x] Explicit session selection on course create/update, matching the database's
+  existing session_id constraint. Atomic course/faculty-link saves and readable
+  foreign-key errors.
+- [x] Course details page, topic details dialog and quiz list preview actions,
+  with independent pagination, empty/error/loading states and role checks.
+- Academic-session schema was applied before this patch on the connected DB.
+  Fresh-database migration baselining remains a separate requirement documented
+  in README. No database changes were applied in this task.
+
+- [x] P16-1 — Remove the init loader and config remnants, restore secret ignores,
+  and enforce the project guard for start and sync-branch CI. Verified the
+  updated guard rejects the original loader and its lifecycle entries.
+- [x] P16-2 — Retire both standalone Questions screens and redirect old links to
+  the matching Quizzes list. Preserve quiz authoring and existing bank imports.
+  Typecheck passed, lint had one existing warning, and all 1,196 tests passed.
+
+## Phase 19 — Flexible quiz counts and topic-first creation
+
+- [x] P19-1–3 — Remove fixed-50 authoring restrictions for both roles and quiz types;
+  default creation to Topic; retain publish validation, auth, scope and attempt locks.
+  All 1,229 tests, typecheck and the production build pass. Lint has no errors
+  and retains one existing auth-client warning. No migrations or live DB writes.
+- Saturday automatic fallback generation is not implemented. Define source freshness
+  and no-question behaviour before adding a scheduled publisher.
+
+## Open items still needing a real answer from the Board (not blocking dev, but don't let these go silently forgotten)
+
+- [x] Confirm Post-UTME conversion formula (P5-3) — confirmed 2026-08-25: aggregate is out of 100, conversion is the identity (best_score is already a percentage = correct × 2 for the 50-question quiz)
+- [ ] Supply a real MSSN logo (P8-6)
+- [ ] Confirm exact 2026/27+ session semester dates before that session starts (P7-1's calendar will need a yearly update — this is expected maintenance, not a bug)
+
+## Security repair — PR branches (2026-11-27)
+
+- [x] P16-1 follow-up: removed reintroduced init/config payloads and all tracked
+  VS Code files; restored secret ignores and banned both editor directories.
+  The guard now scans JS/TS/JSON and extensionless files in full, with both
+  quote styles. All 33 isolated regression checks pass; CI runs them too.
+  Application tests, lint (one existing warning) and typecheck pass on both
+  branches. Production compilation and static generation pass, but the build
+  command exits nonzero on Next.js's dependency security advisory check.
+
+## Phase 20 — Quiz Studio integration
+
+- [x] P20-1 Management/create layout and states.
+- [x] P20-2 Authoring layout, outline and safe question interactions.
+- [x] P20-3 Interactive MathLive + Tiptap + compatible rendering.
+- [x] P20-4 Preview/live visual and interaction consistency.
+- [x] P20-5 Safe prepublish course/topic changes.
+- [ ] P20-6 Scoped checks, build and mobile/desktop visual verification.
+
+## Phase 21 — Automatic Saturday course quizzes
+
+- [x] P21-1 Generation, source selection and release audit state.
+- [x] P21-2 Durable individual sampling, resume and correct grading denominator.
+- [x] P21-3 Scheduled generation and existing admin readiness screen.
+- [x] P21-4 Scoped verification and deployment prerequisites.
+
+### Verification and activation notes (2026-11-28)
+
+- Focused tests cover only changed quiz/editor/preview/live/release/semester and
+  migration-adoption sections; no full application test suite was requested.
+- 406 focused tests pass across36 affected-section test files; typecheck and
+  scoped lint pass. Production build passes on patched Next.js16.4.5; matching ESLint config updated.
+- P20-6 remains open for visual sign-off: the browser policy blocked the local
+  preview. No screenshots or mobile geometry verification are claimed.
+- Weekly generation is implemented, not activated on production. Apply the
+  documented academic-session baseline adoption if needed, migrate0016, set
   CRON_SECRET and deploy. No production DB writes or merges were performed.
 
 ### P20/P21 follow-up (2026-11-28)
