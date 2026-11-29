@@ -330,3 +330,7 @@ Keep real shared levels and all four course scopes rather than imposing a new hi
 ## P22 — Mobile structure and formula navigation
 
 Repair the reported Structure scroll clipping, filter selection and bottom-toolbar placement. Keep formula categories on one row, use clear tab and fx states, remove duplicate shortcuts and constrain intrinsic fieldset sizing. Verify affected components, typecheck, lint, build and browser geometry.
+
+## P23 — Create a topic during quiz setup
+
+Offer + New Topic in the selected course topic dropdown. Reuse the existing title validation and teacher/admin topic API; create inline, preserve the quiz draft and select the returned topic. Cover empty courses, errors and selection persistence.
