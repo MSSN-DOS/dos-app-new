@@ -565,3 +565,17 @@ Board request (2026-11-15): port the three loading states from the supplied refe
 - Follow-up validation: 112 tests across 9 affected-section files pass; typecheck, scoped lint and production build pass. No production writes or merge.
 
 - [x] P20 editor follow-up: nine-action toolbar, fx panel defaults to Maths without implicit insertion, and compact inline option rows. Desktop browser verified panel defaults and editable answer rows. Mobile visual verification remains open.
+
+## Phase 18 — Unified academic structure workspace
+
+- [x] P18-1–4 — Approved Structure Studio integrated into `/admin/structure`, with
+  themed browser/details, global search, session and URL state, mobile controls,
+  contextual sheets and safe batch operations. All 1,262 tests and the production
+  build pass. Lint has no errors (one existing auth-client warning); typecheck passes.
+- No migrations or direct database writes are needed. Live signed-in visual review
+  remains a deployment check; component tests do not substitute for that review.
+
+
+## PR14–16 integration (2026-11-29)
+
+Unified admin Structure navigation replaces the chevron and separate Topics link. Conflicts preserve the newer Quiz Studio controls, topic defaults, flexible counts and weekly generation guards. Updated the builder integration test for the supported Options choice. Full integrated suite: 1,418 tests pass across 133 files.

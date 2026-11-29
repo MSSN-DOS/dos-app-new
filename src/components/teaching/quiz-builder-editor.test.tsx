@@ -172,7 +172,7 @@ describe("quiz authoring integration", () => {
     );
     fireEvent.click(
       within(screen.getByRole("dialog")).getByRole("button", {
-        name: "Essay",
+        name: "Options",
       }),
     );
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -190,7 +190,7 @@ describe("quiz authoring integration", () => {
       payload: {
         details: { title: "Updated engineering quiz" },
         settings: { showResultAfter: "never" },
-        questions: [{ questionType: "essay" }, { questionType: "essay" }],
+        questions: [{ questionType: "essay" }, { questionType: "options" }],
       },
     });
     await waitFor(() =>
