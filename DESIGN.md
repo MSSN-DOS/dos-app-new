@@ -6,37 +6,6 @@ This is the single source of truth for how the product behaves and how the code 
 
 ## 1. Roles
 
-### Academic structure workspace (2026-11-24 amendment)
-
-Admins manage faculties, departments, shared levels, courses and topics through
-`/admin/structure`. The approved Structure Studio layout uses the existing DOS
-shell and tokens: a browser beside record details on desktop, one pane at a time
-with Browse/Search/Setup/New controls on mobile. Teacher Topics remains separate.
-Legacy admin structure and topic URLs redirect to this workspace; course detail
-links preserve the course selection. Record, academic session and related-list
-pagination state are shareable in the URL.
-
-Levels remain global records linked to departments. Department courses are shown
-even if their level is absent from that department's configured levels. Faculty-wide
-courses appear beneath their faculty; general/interfaculty courses have a Shared
-courses branch. Search queries descendants directly across sessions, rather than
-requiring a matching parent. Selecting a search result opens its own session.
-
-Course-copy operations require a different, existing session, reject an existing
-code/session/level/semester combination, preserve scope and faculty links, and
-optionally copy topic titles. They never copy quizzes, questions, attempts, grades,
-assignments or resources. Topic batches accept at most 100 titles, trim whitespace,
-retain numbering and skip case-insensitive duplicates with explicit added/skipped
-counts. Course/topic writes share a transaction-scoped lock before duplicate reads;
-failed batch writes roll back together. No migration is required.
-
-Deletion keeps the existing server-side reference guards and asks for confirmation;
-there is no snapshot-based Undo. Dirty sheets ask before discarding and warn before
-browser unload. Empty setup reminders are informational. Course details paginate
-topics and course-only quizzes independently; topic details show only that topic's
-quizzes, using the existing preview action. Related lists and tree branches use
-bounded database queries.
-
 `admin`, `teacher`, `student`, `aspirant` — one `roles` table, one `users` table, role-specific detail in `student_profiles` / `aspirant_profiles`. See §5 for the schema.
 
 ## 2. Resolved decisions (source of truth — supersedes Section 9 of the requirements doc)
@@ -118,7 +87,7 @@ Two types, same `quizzes` table, discriminated by `quiz_type`:
 | | Topic Quiz | Course Quiz |
 |---|---|---|
 | Tied to | One `topic_id` | A `course_id` (or `jamb_subject_id` for Aspirants) + `week_start` |
-| Question count | Free-form, Teacher decides | Fixed 50 |
+| Question count | Author chooses; at least one valid question | Author chooses; at least one valid question (2026-11-25 amendment) |
 | Cadence | Ad hoc, whenever a Teacher publishes one | Weekly, opens Saturday 00:00 / closes Monday 00:00 WAT (Admin-overridable per quiz, decision 6) |
 | Counts toward CGPA / Post-UTME / leaderboard | No | Yes — only source that counts |
 
@@ -145,7 +114,7 @@ Rules that apply to both:
 
 ### Authoring rebuild (P12, 2026-11-14)
 
-- Teacher/Admin builder supports True/False (an options preset), single-answer multiple choice, `[gap]` fill-in-gap, shared passages with sub-questions, and manually graded essays. Course Quizzes retain exactly 50 questions. Drafts allow incomplete questions; publishing validates every question, passage, schedule and marks allocation.
+- Teacher/Admin builder supports True/False (an options preset), single-answer multiple choice, `[gap]` fill-in-gap, shared passages with sub-questions, and manually graded essays. Both roles choose the question count for either quiz type (2026-11-25 amendment). Drafts allow incomplete questions; publishing requires at least one valid question and validates every question, passage, schedule and marks allocation. The new quiz form defaults to Topic; Course remains selectable. Saturday availability applies to existing published Course Quizzes and does not itself generate them.
 - Description, instructions, questions, options, passages and explanations share Tiptap rich text with KaTeX. Cover and inline quiz images use a private Supabase bucket through authenticated, owner-scoped endpoints; this is separate from Admin-only PDF/article resources.
 - Quiz access remains signed-in and scoped to the existing academic track. Public/Private controls are omitted and the compatibility visibility column does not grant access.
 - Teachers may enable a start time and optional end time in Africa/Lagos. An enabled schedule uses the same `opens_at`/`closes_at` columns as the Admin availability override and replaces the week-derived window; without scheduling, Course Quizzes retain their existing default/override window. Duration is optional and stored in seconds; null is untimed.
@@ -446,3 +415,35 @@ Icons: **lucide-react only** — the one sanctioned icon library (shadcn uses it
 - Added §7a (Student deactivate / hard delete, Board decision 2026-11-15) and tightened §7 step 6: `requireAuth()` now re-reads the account row, so a deactivated or deleted account is rejected on its next request instead of continuing to work until token expiry.
 - Added the §12 "Loading and motion" subsection (Phase 15, 2026-11-15): three loading states only — page loader, skeleton shimmer, busy-button spinner — with `--dos-shimmer` as the single new token, `--font-brand` (Fraunces) for the wordmark, and a `prefers-reduced-motion` fallback that keeps layout while stopping motion. Records the loader's radial wash as the one scoped exception to the "no competing gradients" identity rule.
 - Added `quizzes.opens_at` / `quizzes.closes_at` (nullable, plus a `quizzes_window_check` CHECK constraint) — not in `DOS-Site-Database-Schema.sql`. Needed to implement the 2026-09-28 Board amendment to resolved decision #6, which made the weekly Course Quiz window Admin-overridable instead of fixed. Resolution lives in `lib/quizzes/window.ts` (`resolveCourseQuizWindow`); the API is `PATCH /api/admin/quizzes/[id]/window`, Admin-only, Course Quizzes only (Topic Quizzes have no window → 409).
+
+### Academic structure workspace (2026-11-24 amendment)
+
+Admins manage faculties, departments, shared levels, courses and topics through
+`/admin/structure`. The approved Structure Studio layout uses the existing DOS
+shell and tokens: a browser beside record details on desktop, one pane at a time
+with Browse/Search/Setup/New controls on mobile. Teacher Topics remains separate.
+Legacy admin structure and topic URLs redirect to this workspace; course detail
+links preserve the course selection. Record, academic session and related-list
+pagination state are shareable in the URL.
+
+Levels remain global records linked to departments. Department courses are shown
+even if their level is absent from that department's configured levels. Faculty-wide
+courses appear beneath their faculty; general/interfaculty courses have a Shared
+courses branch. Search queries descendants directly across sessions, rather than
+requiring a matching parent. Selecting a search result opens its own session.
+
+Course-copy operations require a different, existing session, reject an existing
+code/session/level/semester combination, preserve scope and faculty links, and
+optionally copy topic titles. They never copy quizzes, questions, attempts, grades,
+assignments or resources. Topic batches accept at most 100 titles, trim whitespace,
+retain numbering and skip case-insensitive duplicates with explicit added/skipped
+counts. Course/topic writes share a transaction-scoped lock before duplicate reads;
+failed batch writes roll back together. No migration is required.
+
+Deletion keeps the existing server-side reference guards and asks for confirmation;
+there is no snapshot-based Undo. Dirty sheets ask before discarding and warn before
+browser unload. Empty setup reminders are informational. Course details paginate
+topics and course-only quizzes independently; topic details show only that topic's
+quizzes, using the existing preview action. Related lists and tree branches use
+bounded database queries.
+

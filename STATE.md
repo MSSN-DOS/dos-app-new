@@ -502,14 +502,14 @@ Board request (2026-11-15): port the three loading states from the supplied refe
   the matching Quizzes list. Preserve quiz authoring and existing bank imports.
   Typecheck passed, lint had one existing warning, and all 1,196 tests passed.
 
-## Phase 18 — Unified academic structure workspace
+## Phase 19 — Flexible quiz counts and topic-first creation
 
-- [x] P18-1–4 — Approved Structure Studio integrated into `/admin/structure`, with
-  themed browser/details, global search, session and URL state, mobile controls,
-  contextual sheets and safe batch operations. All 1,262 tests and the production
-  build pass. Lint has no errors (one existing auth-client warning); typecheck passes.
-- No migrations or direct database writes are needed. Live signed-in visual review
-  remains a deployment check; component tests do not substitute for that review.
+- [x] P19-1–3 — Remove fixed-50 authoring restrictions for both roles and quiz types;
+  default creation to Topic; retain publish validation, auth, scope and attempt locks.
+  All 1,229 tests, typecheck and the production build pass. Lint has no errors
+  and retains one existing auth-client warning. No migrations or live DB writes.
+- Saturday automatic fallback generation is not implemented. Define source freshness
+  and no-question behaviour before adding a scheduled publisher.
 
 ## Open items still needing a real answer from the Board (not blocking dev, but don't let these go silently forgotten)
 
@@ -526,3 +526,13 @@ Board request (2026-11-15): port the three loading states from the supplied refe
   Application tests, lint (one existing warning) and typecheck pass on both
   branches. Production compilation and static generation pass, but the build
   command exits nonzero on Next.js's dependency security advisory check.
+
+## Phase 18 — Unified academic structure workspace
+
+- [x] P18-1–4 — Approved Structure Studio integrated into `/admin/structure`, with
+  themed browser/details, global search, session and URL state, mobile controls,
+  contextual sheets and safe batch operations. All 1,262 tests and the production
+  build pass. Lint has no errors (one existing auth-client warning); typecheck passes.
+- No migrations or direct database writes are needed. Live signed-in visual review
+  remains a deployment check; component tests do not substitute for that review.
+
