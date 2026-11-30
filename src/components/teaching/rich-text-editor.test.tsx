@@ -15,6 +15,14 @@ vi.mock("mathlive", () => {
   class MathfieldElement extends HTMLElement {
     value = "";
     position = 0;
+    selection = { ranges: [[0, 0]], direction: "forward" };
+    getValue() {
+      return "";
+    }
+    insert = vi.fn((latex: string) => {
+      this.value = latex;
+    });
+    executeCommand = vi.fn();
     readOnly = false;
     mathVirtualKeyboardPolicy = "manual";
     menuItems = [];
@@ -206,6 +214,44 @@ describe("minimal editor toolbar", () => {
       "aria-selected",
       "true",
     );
+  });
+});
+
+describe("equation palette integration", () => {
+  it("creates and focuses a formula from a text-only controlled question", async () => {
+    function Question() {
+      const [value, setValue] = useState("<p>Evaluate </p>");
+      return (
+        <RichTextEditor
+          id="new-formula"
+          label="Question"
+          value={value}
+          onChange={setValue}
+          clickToEdit={false}
+        />
+      );
+    }
+    render(<Question />);
+    await screen.findByRole("textbox", { name: "Question" });
+    fireEvent.click(screen.getByRole("button", { name: "Math and science" }));
+    fireEvent.click(screen.getByRole("button", { name: "Insert Integral template" }));
+    await waitFor(() =>
+      expect(document.querySelector("controlled-math-field")).not.toBeNull(),
+    );
+    expect(document.querySelectorAll(".dos-math-node")).toHaveLength(1);
+    expect((document.querySelector("controlled-math-field") as HTMLElement).hidden).toBe(
+      false,
+    );
+  });
+  it("adds the next template to the active equation without a second inline atom", async () => {
+    render(<ControlledEditor />);
+    const field = (await activeField()) as Awaited<ReturnType<typeof activeField>> & {
+      insert: ReturnType<typeof vi.fn>;
+    };
+    fireEvent.click(screen.getByRole("button", { name: "Math and science" }));
+    fireEvent.click(screen.getByRole("button", { name: "Insert Fraction template" }));
+    await waitFor(() => expect(field.insert).toHaveBeenCalled());
+    expect(document.querySelectorAll(".dos-math-node")).toHaveLength(1);
   });
 });
 

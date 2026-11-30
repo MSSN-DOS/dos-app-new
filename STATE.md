@@ -590,3 +590,14 @@ Unified admin Structure navigation replaces the chevron and separate Topics link
 
 - [x] Add + New Topic to the course-scoped topic dropdown, including empty courses. Inline title/create/cancel form uses shared validation and existing authenticated topic endpoint; automatically select the created topic without losing quiz fields. Preserve new selections across list refresh and retain input on errors.
 - Verification: 26 focused component/endpoint tests pass; no schema changes or direct database writes.
+
+## P24 - Nested equation templates
+
+- [x] Route template actions into the active equation, retain caret and selection,
+  and verify nested expressions through builder, save/reload and preview.
+
+- Verification: 31 focused editor/node-view/rendering tests, TypeScript, scoped ESLint
+  and production build pass. Browser: integral → power and integral → fraction →
+  square root remain single equations; nested slots, save/reload and student preview
+  verified against a disposable local database. Fullscreen and 340/454 CSS px
+  layouts reviewed. Existing MathLive and portable LaTeX storage retained.
