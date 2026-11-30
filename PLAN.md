@@ -335,11 +335,13 @@ Repair the reported Structure scroll clipping, filter selection and bottom-toolb
 
 Offer + New Topic in the selected course topic dropdown. Reuse the existing title validation and teacher/admin topic API; create inline, preserve the quiz draft and select the returned topic. Cover empty courses, errors and selection persistence.
 
-## P24 - Nested equation templates
+## P25 — Function-based bulk formatting
 
-Route templates and symbols into the active MathLive expression for the same rich
-editor, preserving selection across the palette. New expressions use one portable
-LaTeX node. Prefer expression slots, support selected-expression wrapping and
-previous/next empty-slot navigation inside the existing panel. Preserve the nine
-action toolbar, storage/rendering contract, read-only states and student markup.
-Verify changed editor/node-view/rendering sections and real browser nesting.
+Accept numbered question blocks alongside the existing tab rows. Convert bounded,
+explicit $...$ function expressions into the existing editable LaTeX atoms; reuse
+that conversion for normal rich-editor paste, including answer options. Keep only
+Options, Fill in the gap and True/False in the creation UI. Add compact collapsible
+instructions, AI-copy guidance, examples and a paginated preview. Preserve exact
+plain-text gap grading, shared validation, theme tokens and authenticated saves.
+Verify parser limits, malformed input, import/paste safety, component behaviour,
+typecheck, scoped lint, production build and desktop/mobile visuals.
