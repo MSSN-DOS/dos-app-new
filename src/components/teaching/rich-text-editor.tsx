@@ -1,4 +1,12 @@
 "use client";
+import { formatFunctionExpressions } from "./format-function-expressions";
+import { bulkMathExamples } from "@/lib/quizzes/bulk-guide";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
+import { functionTextToHtml } from "@/lib/quizzes/function-math";
 
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import katex from "katex";
@@ -110,19 +118,44 @@ export function RichTextEditor({
         const text = event.clipboardData?.getData("text/plain");
         if (text) {
           event.preventDefault();
-          editor
-            ?.chain()
-            .insertContent(
-              text
-                .replaceAll("&", "&amp;")
-                .replaceAll("<", "&lt;")
-                .replaceAll(">", "&gt;"),
-            )
-            .run();
+          if (!editor?.isEditable) return true;
+          try {
+            editor
+              .chain()
+              .insertContent(`<p>${functionTextToHtml(text)}</p>`)
+              .run();
+            setError(null);
+          } catch (cause) {
+            // Preserve the pasted text when notation is incomplete; never drop it.
+            editor
+              .chain()
+              .insertContent(
+                "<p>" +
+                  text
+                    .replaceAll("&", "&amp;")
+                    .replaceAll("<", "&lt;")
+                    .replaceAll(">", "&gt;")
+                    .replace(/\r?\n/g, "<br>") +
+                  "</p>",
+              )
+              .run();
+            setError(cause instanceof Error ? cause.message : "Check the math syntax");
+          }
           return true;
         }
         return false;
       },
+    },
+    onBlur: ({ editor: blurred, event }) => {
+      if (blurred.isDestroyed || !blurred.isEditable) return;
+      const target = event.relatedTarget;
+      if (target instanceof HTMLElement && blurred.view.dom.contains(target)) return;
+      try {
+        formatFunctionExpressions(blurred);
+        setError(null);
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : "Check the expression syntax");
+      }
     },
     onUpdate: ({ editor: updated }) => {
       if (!updated.isEditable) return;
@@ -356,10 +389,39 @@ export function RichTextEditor({
         )}
         {mathPanel && !readOnly && (
           <div className="min-w-0 space-y-3 border-b bg-canvas p-2">
-            <p className="px-1 text-sm text-muted-foreground">
-              Choose a template, then type directly in the equation. Arrow keys move
-              through it; Enter returns to your question.
+            <p className="px-1 text-base text-muted-foreground">
+              Choose a template, or type $frac(a, b)$ and leave the field to format it.
+              Arrow keys move through equations; Enter returns to text.
             </p>
+            <Collapsible>
+              <CollapsibleTrigger asChild>
+                <Button type="button" variant="ghost" className="min-h-11 text-base">
+                  Function syntax
+                </Button>
+              </CollapsibleTrigger>
+              <CollapsibleContent className="space-y-2 px-1 pb-2 text-base">
+                <p>
+                  Wrap functions in $…$. Paste formats immediately; typed text formats
+                  when you leave the field. Invalid expressions stay as text. Equations
+                  remain editable.
+                </p>
+                <div className="grid min-w-0 gap-2 sm:grid-cols-2">
+                  {bulkMathExamples.map((example) => (
+                    <code
+                      className="break-words rounded-lg bg-muted p-2 [overflow-wrap:anywhere]"
+                      key={example}
+                    >
+                      {example}
+                    </code>
+                  ))}
+                </div>
+                <p>
+                  Functions nest: $int(0, 1, frac(sqrt(x), 2), x)$. Use x, not dx.
+                  Chemistry text and units use quotes. Formatting does not calculate or
+                  balance reactions.
+                </p>
+              </CollapsibleContent>
+            </Collapsible>
             <Tabs
               className="min-w-0 w-full max-w-full flex-col"
               value={palette}
