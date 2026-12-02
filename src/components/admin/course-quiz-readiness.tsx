@@ -266,7 +266,7 @@ export function CourseQuizReadiness() {
                       {row.questionCount} in quiz
                     </TableCell>
                     <TableCell className="whitespace-normal text-sub">
-                      <p>{row.currentWeekCount} this week</p>
+                      <p>{row.currentWeekCount} in source history</p>
                       <p className="mt-1 text-sm">
                         {row.poolSize} eligible · {row.sourceQuizCount} source quizzes
                       </p>

@@ -1,0 +1,1 @@
+ALTER TABLE "weekly_quiz_releases" ADD COLUMN "selection_metadata" jsonb;

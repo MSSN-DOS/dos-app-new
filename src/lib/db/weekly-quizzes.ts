@@ -1,17 +1,5 @@
-import { randomUUID } from "node:crypto";
-import {
-  and,
-  asc,
-  count,
-  desc,
-  eq,
-  gte,
-  inArray,
-  isNull,
-  lt,
-  lte,
-  sql,
-} from "drizzle-orm";
+import { randomInt, randomUUID } from "node:crypto";
+import { and, asc, count, desc, eq, gte, inArray, lt, lte, sql } from "drizzle-orm";
 import { getDb, type Db } from "@/lib/db";
 import {
   academicSessions,
@@ -25,10 +13,11 @@ import {
   quizzes,
   roles,
   users,
+  topics,
   weeklyQuizReleases,
 } from "@/lib/db/schema";
 import { getActiveSemester } from "@/lib/semester";
-import { chooseWeeklyPool, weeklyQuizWindow } from "@/lib/quizzes/weekly";
+import { chooseCumulativePool, weeklyQuizWindow } from "@/lib/quizzes/weekly";
 import {
   builderPassagePublishSchema,
   quizQuestionPublishSchema,
@@ -58,7 +47,7 @@ const fields = {
   departmentId: courses.departmentId,
   facultyId: courses.facultyId,
 };
-async function eligibility(db: Db, window: Window) {
+export async function weeklyCourseEligibility(db: Db, window: Window) {
   const [session] = await db
     .select({ id: academicSessions.id })
     .from(academicSessions)
@@ -92,7 +81,7 @@ const empty = (course: Course): WeeklyCourseReadiness => ({
 export async function readWeeklyReadiness(page = 1, pageSize = 10, now = new Date()) {
   const db = getDb(),
     window = weeklyQuizWindow(now),
-    condition = await eligibility(db, window);
+    condition = await weeklyCourseEligibility(db, window);
   const [{ total }] = await db.select({ total: count() }).from(courses).where(condition);
   const totalPages = Math.max(1, Math.ceil(total / pageSize)),
     currentPage = Math.min(page, totalPages);
@@ -151,15 +140,15 @@ export async function readWeeklyReadiness(page = 1, pageSize = 10, now = new Dat
         (quiz) => quiz.status === "draft" && !quiz.automaticWeekly,
       ).length,
     };
-    if (manual)
+    if (manual && !courseQuizzes.some((quiz) => quiz.automaticWeekly))
       Object.assign(row, {
-        status: "manual",
-        quizId: manual.id,
-        questionCount: manual.questionCount,
-        message: "Published Course Quiz is ready.",
+        status: "pending",
+        quizId: null,
+        questionCount: 0,
+        message: "Published Course Quiz questions will be prioritised on Start.",
       });
     const automatic = courseQuizzes.find((quiz) => quiz.automaticWeekly);
-    if (!manual && automatic && automatic.status !== "published") {
+    if (automatic && automatic.status !== "published") {
       Object.assign(row, {
         status: "error",
         quizId: automatic.id,
@@ -167,11 +156,7 @@ export async function readWeeklyReadiness(page = 1, pageSize = 10, now = new Dat
         message:
           "This automatic quiz was unpublished. Review it before restoring access.",
       });
-    } else if (
-      !manual &&
-      !automatic &&
-      ["manual", "generated", "fallback"].includes(row.status)
-    ) {
+    } else if (!automatic && ["manual", "generated", "fallback"].includes(row.status)) {
       // Release records are an audit trail, not proof that a deleted quiz is still available.
       Object.assign(row, {
         status: "pending",
@@ -194,15 +179,12 @@ export async function readWeeklyReadiness(page = 1, pageSize = 10, now = new Dat
         .where(
           and(
             eq(quizzes.courseId, course.id),
-            eq(quizzes.quizType, "topic"),
+            eq(quizzes.automaticWeekly, false),
             eq(quizzes.status, "published"),
-            gte(
-              sql`coalesce(${quizzes.publishedAt}, ${quizzes.createdAt})`,
-              window.sourceStart.toISOString(),
-            ),
+
             lt(
               sql`coalesce(${quizzes.publishedAt}, ${quizzes.createdAt})`,
-              window.sourceEnd.toISOString(),
+              now.toISOString(),
             ),
           ),
         );
@@ -212,7 +194,8 @@ export async function readWeeklyReadiness(page = 1, pageSize = 10, now = new Dat
         "Published source counts are shown; eligibility and duplicate checks run at generation.";
     }
     if (!window.due && row.status === "pending")
-      row.message = "Automatic publishing runs at Saturday 00:00 WAT.";
+      row.message =
+        "Course Quizzes become available on Start during Saturday and Sunday (WAT).";
     data.push(row);
   }
   return {
@@ -221,7 +204,12 @@ export async function readWeeklyReadiness(page = 1, pageSize = 10, now = new Dat
     meta: { page: currentPage, pageSize, total, totalPages },
   };
 }
-async function storeRelease(tx: Transaction, window: Window, row: WeeklyCourseReadiness) {
+async function storeRelease(
+  tx: Transaction,
+  window: Window,
+  row: WeeklyCourseReadiness,
+  selectionMetadata?: typeof weeklyQuizReleases.$inferSelect.selectionMetadata,
+) {
   const values = {
     courseId: row.courseId,
     weekStart: window.weekStart,
@@ -232,6 +220,7 @@ async function storeRelease(tx: Transaction, window: Window, row: WeeklyCourseRe
     currentWeekCount: row.currentWeekCount,
     sourceQuizCount: row.sourceQuizCount,
     message: row.message,
+    ...(selectionMetadata ? { selectionMetadata } : {}),
     checkedAt: new Date(),
   };
   await tx
@@ -270,17 +259,6 @@ async function generateCourse(
       row.draftQuizCount = existing.filter(
         (quiz) => quiz.status === "draft" && !quiz.automaticWeekly,
       ).length;
-      const manual = existing.find(
-        (quiz) => quiz.status === "published" && !quiz.automaticWeekly,
-      );
-      if (manual)
-        return storeRelease(tx, window, {
-          ...row,
-          status: "manual",
-          quizId: manual.id,
-          questionCount: manual.questionCount,
-          message: "Published Course Quiz is ready.",
-        });
       const automatic = existing.find((quiz) => quiz.automaticWeekly);
       if (automatic) {
         const [previous] = await tx
@@ -323,60 +301,52 @@ async function generateCourse(
       if (!window.due)
         return storeRelease(tx, window, {
           ...row,
-          message: "Automatic publishing runs at Saturday 00:00 WAT.",
+          message:
+            "Course Quizzes can be prepared on demand during Saturday and Sunday (WAT).",
         });
-      // A course offering is session-scoped. Older offerings of the same code/level/semester
-      // may supplement a short current-week pool, but never courses at a different level.
-      const sourceCourses = await tx
-        .select({ id: courses.id })
-        .from(courses)
-        .where(
-          and(
-            eq(courses.code, course.code),
-            eq(courses.levelId, course.levelId),
-            eq(courses.semester, course.semester),
-            eq(courses.scopeType, course.scopeType),
-            course.departmentId == null
-              ? isNull(courses.departmentId)
-              : eq(courses.departmentId, course.departmentId),
-            course.facultyId == null
-              ? isNull(courses.facultyId)
-              : eq(courses.facultyId, course.facultyId),
-            course.scopeType === "interfaculty" ? eq(courses.id, course.id) : undefined,
-          ),
-        )
-        .orderBy(asc(courses.id));
-      const sourceRows = await tx
-        .select({
-          sourceQuizId: quizzes.id,
-          sourceType: quizzes.quizType,
-          sourceCourseId: quizzes.courseId,
-          released: sql<Date>`coalesce(${quizzes.publishedAt}, ${quizzes.createdAt})`,
-          question: questions,
-        })
-        .from(quizzes)
-        .innerJoin(quizQuestions, eq(quizQuestions.quizId, quizzes.id))
-        .innerJoin(questions, eq(questions.id, quizQuestions.questionId))
-        .where(
-          and(
-            inArray(
-              quizzes.courseId,
-              sourceCourses.map((c) => c.id),
+      const sourceRows: {
+        sourceQuizId: number;
+        sourceType: string;
+        sourceTopicId: number | null;
+        sourceCourseId: number | null;
+        released: Date;
+        question: typeof questions.$inferSelect;
+      }[] = [];
+      for (let offset = 0; ; offset += 500) {
+        const batch = await tx
+          .select({
+            sourceQuizId: quizzes.id,
+            sourceType: quizzes.quizType,
+            sourceTopicId: quizzes.topicId,
+            sourceCourseId: quizzes.courseId,
+            released: sql<Date>`coalesce(${quizzes.publishedAt}, ${quizzes.createdAt})`,
+            question: questions,
+          })
+          .from(quizzes)
+          .innerJoin(quizQuestions, eq(quizQuestions.quizId, quizzes.id))
+          .innerJoin(questions, eq(questions.id, quizQuestions.questionId))
+          .where(
+            and(
+              eq(quizzes.courseId, course.id),
+              eq(quizzes.status, "published"),
+              eq(questions.status, "published"),
+              eq(quizzes.automaticWeekly, false),
+              lt(
+                sql`coalesce(${quizzes.publishedAt}, ${quizzes.createdAt})`,
+                now.toISOString(),
+              ),
             ),
-            eq(quizzes.status, "published"),
-            eq(questions.status, "published"),
-            eq(quizzes.automaticWeekly, false),
-            lt(
-              sql`coalesce(${quizzes.publishedAt}, ${quizzes.createdAt})`,
-              window.sourceEnd.toISOString(),
-            ),
-          ),
-        )
-        .orderBy(
-          desc(sql`coalesce(${quizzes.publishedAt}, ${quizzes.createdAt})`),
-          asc(questions.id),
-        )
-        .limit(2000);
+          )
+          .orderBy(
+            desc(sql`coalesce(${quizzes.publishedAt}, ${quizzes.createdAt})`),
+            asc(quizzes.id),
+            asc(questions.id),
+          )
+          .limit(500)
+          .offset(offset);
+        sourceRows.push(...batch);
+        if (batch.length < 500) break;
+      }
       const questionIds = [...new Set(sourceRows.map((source) => source.question.id))];
       const options = questionIds.length
         ? await tx
@@ -412,8 +382,10 @@ async function generateCourse(
           source.sourceCourseId === course.id &&
           source.sourceType === "topic" &&
           new Date(source.released) >= window.sourceStart;
-        // Current-week Course Quizzes are not fallback material for the same week.
-        if (!current && new Date(source.released) >= window.sourceStart) return [];
+        const topicId =
+          source.sourceType === "topic"
+            ? (source.sourceTopicId ?? q.topicId ?? null)
+            : (q.topicId ?? null);
         const opts = options.filter((option) => option.questionId === q.id),
           gaps = blanks.filter((blank) => blank.questionId === q.id);
         const passage = q.passageId
@@ -454,6 +426,8 @@ async function generateCourse(
           {
             id: q.id,
             sourceQuizId: source.sourceQuizId,
+            topicId,
+            coursePriority: source.sourceType === "course",
             current,
             signature,
             questionType: q.questionType,
@@ -464,7 +438,34 @@ async function generateCourse(
           },
         ];
       });
-      const pool = chooseWeeklyPool(candidates);
+      // Every eligible historical source has a chance to enter the bounded
+      // shared snapshot; priority and topic coverage are applied afterwards.
+      for (let index = candidates.length - 1; index > 0; index -= 1) {
+        const swap = randomInt(index + 1);
+        [candidates[index], candidates[swap]] = [candidates[swap], candidates[index]];
+      }
+      const pool = (() => {
+        try {
+          return chooseCumulativePool(candidates);
+        } catch (error) {
+          throw new QuizAuthoringError(
+            409,
+            error instanceof Error
+              ? error.message
+              : "Review source questions before generating this quiz.",
+          );
+        }
+      })();
+      const coverageTopicIds = [
+        ...new Set(pool.flatMap((item) => (item.topicId == null ? [] : [item.topicId]))),
+      ];
+      const courseTopics = await tx
+        .select({ id: topics.id })
+        .from(topics)
+        .where(eq(topics.courseId, course.id));
+      const missingTopics = courseTopics.filter(
+        (topic) => !coverageTopicIds.includes(topic.id),
+      ).length;
       row.currentWeekCount = pool.filter((item) => item.current).length;
       row.poolSize = pool.length;
       row.sourceQuizCount = new Set(pool.map((item) => item.sourceQuizId)).size;
@@ -573,6 +574,7 @@ async function generateCourse(
             .returning({ id: passages.id });
           passageMap.set(item.passage.id, saved.id);
         }
+      const courseQuestionIds: number[] = [];
       for (const [index, item] of pool.entries()) {
         const q = item.question;
         const [saved] = await tx
@@ -580,7 +582,7 @@ async function generateCourse(
           .values({
             builderQuizId: created.id,
             courseId: course.id,
-            topicId: null,
+            topicId: item.topicId,
             jambSubjectId: null,
             questionType: q.questionType,
             numericAnswer: q.numericAnswer,
@@ -594,6 +596,7 @@ async function generateCourse(
             createdBy: ownerId,
           })
           .returning({ id: questions.id });
+        if (item.coursePriority) courseQuestionIds.push(saved.id);
         if (item.options.length)
           await tx.insert(questionOptions).values(
             item.options.map((option) => ({
@@ -619,14 +622,22 @@ async function generateCourse(
           marks: 1,
         });
       }
-      const fallback = pool.some((item) => !item.current);
-      return storeRelease(tx, window, {
-        ...row,
-        quizId: created.id,
-        questionCount: target,
-        status: fallback ? "fallback" : "generated",
-        message: `${fallback ? "Older published questions supplement this week's topic quizzes. " : ""}${target < 50 ? `Only ${target} valid questions were available; no duplicates were added.` : "Each attempt receives up to 50 questions from the frozen pool."}`,
-      });
+      return storeRelease(
+        tx,
+        window,
+        {
+          ...row,
+          quizId: created.id,
+          questionCount: target,
+          status: "generated",
+          message: `${coverageTopicIds.length} topics covered; Course Quiz questions take priority. ${missingTopics ? `${missingTopics} topics have no eligible questions. ` : ""}${target < 50 ? `Only ${target} valid questions were available.` : "Each attempt randomly selects up to 50 questions."}`,
+        },
+        {
+          policy: "cumulative-course-first",
+          courseQuestionIds,
+          topicIds: coverageTopicIds,
+        },
+      );
     });
   } catch (error) {
     for (const path of copied) {
@@ -642,7 +653,7 @@ async function generateCourse(
 export async function runWeeklyQuizzes(courseId?: number, now = new Date()) {
   const db = getDb(),
     window = weeklyQuizWindow(now),
-    condition = await eligibility(db, window);
+    condition = await weeklyCourseEligibility(db, window);
   const eligible = await db
     .select(fields)
     .from(courses)

@@ -32,3 +32,33 @@ export function chooseWeeklyPool<T extends WeeklyCandidate>(rows: T[], limit = 5
   if (current.length >= 50) return current.slice(0, limit);
   return [...unique.values()].slice(0, limit);
 }
+
+export interface CumulativeCandidate extends WeeklyCandidate {
+  topicId: number | null;
+  coursePriority: boolean;
+}
+/** Freeze a bounded pool without allowing large/recent sources to erase topics. */
+export function chooseCumulativePool<T extends CumulativeCandidate>(
+  rows: T[],
+  limit = 500,
+): T[] {
+  const unique = new Map<string, T>();
+  for (const row of [...rows].sort(
+    (a, b) => Number(b.coursePriority) - Number(a.coursePriority),
+  )) {
+    if (!["options", "fill_in_gap"].includes(row.questionType)) continue;
+    const key = `${row.topicId ?? "course"}:${row.signature}`;
+    if (!unique.has(key)) unique.set(key, row);
+  }
+  const all = [...unique.values()];
+  const topics = [
+    ...new Set(all.flatMap((row) => (row.topicId == null ? [] : [row.topicId]))),
+  ];
+  if (topics.length > 50)
+    throw new Error(
+      "More than 50 eligible topics need administrator review before generating a weekly quiz.",
+    );
+  const reserved = topics.map((topic) => all.find((row) => row.topicId === topic)!);
+  const ids = new Set(reserved.map((row) => row.id));
+  return [...reserved, ...all.filter((row) => !ids.has(row.id))].slice(0, limit);
+}

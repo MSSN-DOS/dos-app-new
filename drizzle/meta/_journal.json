@@ -120,6 +120,13 @@
       "when": 1795882927183,
       "tag": "0016_automatic_weekly_quizzes",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796247442493,
+      "tag": "0017_redundant_mystique",
+      "breakpoints": true
     }
   ]
 }
