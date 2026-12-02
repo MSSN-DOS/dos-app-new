@@ -538,44 +538,68 @@ describe("automatic weekly quiz attempt snapshots", () => {
     courseId: 5,
     jambSubjectId: null,
   };
-  it("persists a fifty-question server selection when the attempt begins", async () => {
-    const pool = Array.from({ length: 70 }, (_, i) => ({
-      id: i + 10,
-      questionType: "options",
-      bodyRichText: `Question ${i}`,
-      passageId: null,
-      marks: 1,
-    }));
-    const set = vi.fn((value: Record<string, unknown>) => {
-      void value;
-      return {
-        where: () => ({ returning: async () => [{ id: 1 }] }),
-      };
-    });
-    db.update.mockImplementation(() => ({ set }));
-    stubInsert(db, { id: 77, attemptNumber: 1, startedAt: new Date() });
-    stubSelect(db, [
-      [{ name: "student" }],
-      [autoQuiz],
-      [],
-      pool,
-      [{ currentWeekCount: 20 }],
-      pool,
-      [],
-      [],
-    ]);
-    const response = await GET(new Request(URL), PARAMS);
-    expect(response.status).toBe(200);
-    const data = (await response.json()).data;
-    expect(data.questions).toHaveLength(50);
-    for (let id = 10; id < 30; id++)
-      expect(data.questions.some((q: { id: number }) => q.id === id)).toBe(true);
-    const frozen = set.mock.calls
-      .map((call) => call[0] as unknown as Record<string, unknown>)
-      .find((value) => "selectedQuestionIds" in value)?.selectedQuestionIds;
-    expect(frozen).toEqual(data.questions.map((q: { id: number }) => q.id));
-    expect(JSON.stringify(data)).not.toMatch(/isCorrect|acceptedAnswer|numericAnswer/);
-  });
+  it.each(["legacy", "cumulative"])(
+    "persists a fifty-question %s selection when the attempt begins",
+    async (policy) => {
+      const pool = Array.from({ length: 70 }, (_, i) => ({
+        id: i + 10,
+        questionType: "options",
+        bodyRichText: `Question ${i}`,
+        topicId: i === 69 ? 2 : 1,
+        passageId: null,
+        marks: 1,
+      }));
+      const set = vi.fn((value: Record<string, unknown>) => {
+        void value;
+        return {
+          where: () => ({ returning: async () => [{ id: 1 }] }),
+        };
+      });
+      db.update.mockImplementation(() => ({ set }));
+      stubInsert(db, { id: 77, attemptNumber: 1, startedAt: new Date() });
+      stubSelect(db, [
+        [{ name: "student" }],
+        [autoQuiz],
+        [],
+        pool,
+        [
+          {
+            currentWeekCount: 20,
+            ...(policy === "cumulative"
+              ? {
+                  selectionMetadata: {
+                    policy: "cumulative-course-first",
+                    courseQuestionIds: pool.slice(0, 68).map((q) => q.id),
+                    topicIds: [1, 2],
+                  },
+                }
+              : {}),
+          },
+        ],
+        pool,
+        [],
+        [],
+      ]);
+      const response = await GET(new Request(URL), PARAMS);
+      expect(response.status).toBe(200);
+      const data = (await response.json()).data;
+      expect(data.questions).toHaveLength(50);
+      if (policy === "legacy") {
+        for (let id = 10; id < 30; id++)
+          expect(data.questions.some((q: { id: number }) => q.id === id)).toBe(true);
+      } else {
+        expect(data.questions.some((q: { id: number }) => q.id === 79)).toBe(true);
+        expect(
+          data.questions.every((q: { id: number }) => q.id < 78 || q.id === 79),
+        ).toBe(true);
+      }
+      const frozen = set.mock.calls
+        .map((call) => call[0] as unknown as Record<string, unknown>)
+        .find((value) => "selectedQuestionIds" in value)?.selectedQuestionIds;
+      expect(frozen).toEqual(data.questions.map((q: { id: number }) => q.id));
+      expect(JSON.stringify(data)).not.toMatch(/isCorrect|acceptedAnswer|numericAnswer/);
+    },
+  );
   it("restores exactly the stored subset/order on resume", async () => {
     stubSelect(db, [
       [{ name: "student" }],

@@ -2,6 +2,7 @@ import {
   check,
   date,
   integer,
+  jsonb,
   pgTable,
   primaryKey,
   timestamp,
@@ -23,6 +24,11 @@ export const weeklyQuizReleases = pgTable(
     status: varchar("status", { length: 20 }).notNull(),
     questionCount: integer("question_count").notNull().default(0),
     poolSize: integer("pool_size").notNull().default(0),
+    selectionMetadata: jsonb("selection_metadata").$type<{
+      policy: "cumulative-course-first";
+      courseQuestionIds: number[];
+      topicIds: number[];
+    }>(),
     currentWeekCount: integer("current_week_count").notNull().default(0),
     sourceQuizCount: integer("source_quiz_count").notNull().default(0),
     message: varchar("message", { length: 500 }),

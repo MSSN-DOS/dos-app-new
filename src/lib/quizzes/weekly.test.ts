@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chooseWeeklyPool, weeklyQuizWindow } from "./weekly";
+import { chooseCumulativePool, chooseWeeklyPool, weeklyQuizWindow } from "./weekly";
 
 describe("Saturday publishing window in Africa/Lagos", () => {
   it("opens exactly Friday23UTC and uses the preceding7days", () => {
@@ -57,5 +57,37 @@ describe("weekly objective question pool", () => {
     expect(
       chooseWeeklyPool(Array.from({ length: 700 }, (_, i) => candidate(i))),
     ).toHaveLength(500);
+  });
+});
+
+describe("cumulative frozen pool", () => {
+  it("retains old topics while prioritising manual course duplicates", () => {
+    const rows = Array.from({ length: 600 }, (_, i) => ({
+      id: i + 1,
+      sourceQuizId: 1,
+      current: false,
+      signature: String(i),
+      questionType: "options",
+      topicId: i === 599 ? 7 : null,
+      coursePriority: false,
+    }));
+    rows.unshift({ ...rows[0], id: 900, coursePriority: true });
+    const pool = chooseCumulativePool(rows);
+    expect(pool).toHaveLength(500);
+    expect(pool.some((row) => row.topicId === 7)).toBe(true);
+    expect(pool.some((row) => row.id === 900)).toBe(true);
+    expect(pool.some((row) => row.id === 1)).toBe(false);
+  });
+  it("requires admin review above fifty eligible topics", () => {
+    const rows = Array.from({ length: 51 }, (_, i) => ({
+      id: i,
+      sourceQuizId: 1,
+      current: false,
+      signature: String(i),
+      questionType: "options",
+      topicId: i,
+      coursePriority: false,
+    }));
+    expect(() => chooseCumulativePool(rows)).toThrow(/50/);
   });
 });

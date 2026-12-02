@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const run = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/db/weekly-quizzes", () => ({ runWeeklyQuizzes: run }));
+vi.mock("@/lib/db/weekly-quizzes", () => ({ readWeeklyReadiness: run }));
 import { GET } from "./route";
 const secret = "scheduler-test-secret-not-a-real-credential";
 function request(value?: string) {
@@ -14,7 +14,7 @@ beforeEach(() => {
   run.mockResolvedValue({ weekStart: "2026-11-28", results: [] });
 });
 afterEach(() => vi.unstubAllEnvs());
-describe("secret-authenticated Saturday cron", () => {
+describe("retired scheduler readiness check", () => {
   it("fails closed without configured credentials", async () => {
     vi.stubEnv("CRON_SECRET", "");
     expect((await GET(request())).status).toBe(503);
@@ -34,7 +34,7 @@ describe("secret-authenticated Saturday cron", () => {
     expect((await GET(request(value))).status).toBe(401);
     expect(run).not.toHaveBeenCalled();
   });
-  it("runs only with the configured Bearer secret", async () => {
+  it("reads readiness without generating with the configured Bearer secret", async () => {
     const response = await GET(request(`Bearer ${secret}`));
     expect(response.status).toBe(200);
     expect(run).toHaveBeenCalledOnce();

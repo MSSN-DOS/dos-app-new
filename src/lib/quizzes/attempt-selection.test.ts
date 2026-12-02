@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   sampleAutomaticQuestions,
+  sampleCumulativeQuestions,
   questionsForAttempt,
   sampleWeeklyQuestions,
 } from "./attempt-selection";
@@ -70,5 +71,42 @@ describe("weekly source priority", () => {
     expect(sampleWeeklyQuestions(rows, 50, "seed", 90).every((q) => q.id <= 90)).toBe(
       true,
     );
+  });
+});
+
+describe("cumulative course-priority sampling", () => {
+  const rows = Array.from({ length: 100 }, (_, index) => ({
+    id: index + 1,
+    topicId: index < 2 ? index + 1 : null,
+  }));
+  const metadata = {
+    policy: "cumulative-course-first" as const,
+    courseQuestionIds: rows.slice(2, 72).map((row) => row.id),
+    topicIds: [1, 2],
+  };
+  it("covers each topic and then fills from manual Course Quiz questions first", () => {
+    const result = sampleCumulativeQuestions(rows, 50, "student-1", metadata);
+    expect(result).toHaveLength(50);
+    expect(result.filter((row) => row.topicId != null).map((row) => row.topicId)).toEqual(
+      [1, 2],
+    );
+    expect(
+      result.slice(2).every((row) => metadata.courseQuestionIds.includes(row.id)),
+    ).toBe(true);
+    expect(new Set(result.map((row) => row.id)).size).toBe(50);
+  });
+  it("varies students while remaining deterministic for a frozen seed", () => {
+    const first = sampleCumulativeQuestions(rows, 50, "student-1", metadata);
+    expect(sampleCumulativeQuestions(rows, 50, "student-1", metadata)).toEqual(first);
+    expect(sampleCumulativeQuestions(rows, 50, "student-2", metadata)).not.toEqual(first);
+  });
+  it("supplements a small priority pool, never duplicates, and rejects impossible coverage", () => {
+    expect(sampleCumulativeQuestions(rows.slice(0, 10), 50, "x", metadata)).toHaveLength(
+      10,
+    );
+    expect(() => sampleCumulativeQuestions(rows, 1, "x", metadata)).toThrow(/topics/);
+    expect(() =>
+      sampleCumulativeQuestions(rows, 50, "x", { ...metadata, topicIds: [999] }),
+    ).toThrow(/missing/);
   });
 });

@@ -33,6 +33,7 @@ import { hasAttemptRemaining } from "@/lib/quizzes/attempt-limit";
 import {
   questionsForAttempt,
   sampleWeeklyQuestions,
+  sampleCumulativeQuestions,
 } from "@/lib/quizzes/attempt-selection";
 
 function normalize(text: string): string {
@@ -419,22 +420,38 @@ export async function getQuizAttempt(
           let selectedQuestionIds: number[] | null = null;
           if (quiz.automaticWeekly) {
             const pool = await tx
-              .select({ id: questions.id, passageId: questions.passageId })
+              .select({
+                id: questions.id,
+                passageId: questions.passageId,
+                topicId: questions.topicId,
+              })
               .from(quizQuestions)
               .innerJoin(questions, eq(quizQuestions.questionId, questions.id))
               .where(eq(quizQuestions.quizId, quizId))
               .orderBy(asc(quizQuestions.sortOrder), asc(questions.id));
             const [release] = await tx
-              .select({ currentWeekCount: weeklyQuizReleases.currentWeekCount })
+              .select({
+                currentWeekCount: weeklyQuizReleases.currentWeekCount,
+                selectionMetadata: weeklyQuizReleases.selectionMetadata,
+              })
               .from(weeklyQuizReleases)
               .where(eq(weeklyQuizReleases.quizId, quizId))
               .limit(1);
-            const sampled = sampleWeeklyQuestions(
-              pool,
-              quiz.questionCount,
-              `${auth.userId}:${started.id}:${randomUUID()}`,
-              release?.currentWeekCount ?? 0,
-            );
+            const seed = `${auth.userId}:${started.id}:${randomUUID()}`;
+            const sampled =
+              release?.selectionMetadata?.policy === "cumulative-course-first"
+                ? sampleCumulativeQuestions(
+                    pool,
+                    quiz.questionCount,
+                    seed,
+                    release.selectionMetadata,
+                  )
+                : sampleWeeklyQuestions(
+                    pool,
+                    quiz.questionCount,
+                    seed,
+                    release?.currentWeekCount ?? 0,
+                  );
             if (!sampled.length)
               throw new QuizAuthoringError(
                 409,

@@ -61,3 +61,59 @@ export function sampleWeeklyQuestions<T extends { id: number }>(
       ]
     : first;
 }
+
+export interface CumulativeSelectionMetadata {
+  policy: "cumulative-course-first";
+  courseQuestionIds: number[];
+  topicIds: number[];
+}
+
+/** Coverage is a minimum, not an equal quota. Course-source questions fill first. */
+export function sampleCumulativeQuestions<
+  T extends { id: number; topicId?: number | null },
+>(rows: T[], target: number, seed: string, metadata: CumulativeSelectionMetadata): T[] {
+  const unique = [...new Map(rows.map((row) => [row.id, row])).values()];
+  const limit = Math.min(50, Math.max(1, Math.floor(target)), unique.length);
+  const topics = [...new Set(metadata.topicIds)];
+  if (topics.length > limit)
+    throw new QuizAuthoringError(
+      409,
+      "This course has more topics than available quiz slots. An administrator must review its weekly quiz.",
+    );
+  const priority = new Set(metadata.courseQuestionIds);
+  const selected: T[] = [];
+  for (const topicId of topics) {
+    const candidates = unique.filter(
+      (row) => row.topicId === topicId && !selected.some((item) => item.id === row.id),
+    );
+    const preferred = candidates.filter((row) => priority.has(row.id));
+    const [question] = sampleAutomaticQuestions(
+      preferred.length ? preferred : candidates,
+      1,
+      `${seed}:topic:${topicId}`,
+    );
+    if (!question)
+      throw new QuizAuthoringError(
+        409,
+        "This weekly quiz is missing a required topic. Contact an administrator.",
+      );
+    selected.push(question);
+  }
+  for (const courseFirst of [true, false]) {
+    const remaining = limit - selected.length;
+    if (!remaining) break;
+    const candidates = unique.filter(
+      (row) =>
+        priority.has(row.id) === courseFirst &&
+        !selected.some((item) => item.id === row.id),
+    );
+    selected.push(
+      ...sampleAutomaticQuestions(
+        candidates,
+        remaining,
+        `${seed}:${courseFirst ? "course" : "topic"}`,
+      ),
+    );
+  }
+  return selected;
+}

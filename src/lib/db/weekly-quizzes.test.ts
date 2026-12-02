@@ -193,11 +193,7 @@ describe("weekly generator transactions", () => {
     const count = inserts.filter((x) => x.table === "quizzes").length;
     await runWeeklyQuizzes(undefined, saturday);
     expect(inserts.filter((x) => x.table === "quizzes")).toHaveLength(count);
-    expect(
-      whereQueries.some(
-        (sql) => sql.includes('"scope_type"') && sql.includes('"department_id"'),
-      ),
-    ).toBe(true);
+    expect(whereQueries.some((sql) => sql.includes('"quizzes"."course_id"'))).toBe(true);
   });
   it("freezes a larger pool while advertising only the per-attempt target", async () => {
     sources[1] = Array.from({ length: 60 }, (_, index) =>
@@ -208,7 +204,11 @@ describe("weekly generator transactions", () => {
         bodyRichText: `<p>Calculate value ${index}: [gap].</p>`,
       }),
     );
-    gapRows = Array.from({ length: 60 }, (_, index) => ({ questionId: 1000 + index, acceptedAnswer: String(index), sortOrder: 0 }));
+    gapRows = Array.from({ length: 60 }, (_, index) => ({
+      questionId: 1000 + index,
+      acceptedAnswer: String(index),
+      sortOrder: 0,
+    }));
     const result = await runWeeklyQuizzes(undefined, saturday);
     expect(result.results[0]).toMatchObject({
       status: "generated",
@@ -236,25 +236,24 @@ describe("weekly generator transactions", () => {
       passageId: 101,
     });
   });
-  it("uses a published manual quiz and leaves a manual draft untouched", async () => {
+  it("includes manual quizzes as sources and leaves manual drafts untouched", async () => {
     existing[1] = [
       { id: 88, status: "draft", automaticWeekly: false },
       { id: 89, status: "published", automaticWeekly: false, questionCount: 12 },
     ];
     const result = await runWeeklyQuizzes(undefined, saturday);
     expect(result.results[0]).toMatchObject({
-      status: "manual",
-      quizId: 89,
-      questionCount: 12,
+      status: "generated",
+      questionCount: 1,
       draftQuizCount: 1,
     });
-    expect(inserts.filter((x) => x.table === "quizzes")).toHaveLength(0);
+    expect(inserts.filter((x) => x.table === "quizzes")).toHaveLength(1);
     expect(existing[1][0]).toMatchObject({ id: 88, status: "draft" });
   });
-  it("flags historical fallback and never publishes an empty pool", async () => {
+  it("uses cumulative historical sources and never publishes an empty pool", async () => {
     sources[1] = [source(false)];
     expect((await runWeeklyQuizzes(undefined, saturday)).results[0]).toMatchObject({
-      status: "fallback",
+      status: "generated",
       currentWeekCount: 0,
       poolSize: 1,
     });
@@ -363,8 +362,43 @@ describe("PostgreSQL timestamp parameter encoding", () => {
         filters.flatMap((query) => query.params).some((value) => value instanceof Date),
       ).toBe(false);
       expect(filters.flatMap((query) => query.params)).toContain(
-        "2026-11-27T23:00:00.000Z",
+        "2026-11-28T00:00:00.000Z",
       );
     },
   );
+});
+
+it("freezes topic provenance and course-priority IDs once per shared release", async () => {
+  sources[1] = [
+    { ...source(false), sourceType: "course" },
+    {
+      ...source(false, {
+        ...question,
+        id: 11,
+        questionType: "fill_in_gap",
+        bodyRichText: "<p>Value [gap]</p>",
+      }),
+      sourceTopicId: 2,
+    },
+  ];
+  gapRows = [{ questionId: 11, acceptedAnswer: "2", blankIndex: 0 }];
+  const result = await runWeeklyQuizzes(1, saturday);
+  expect(result.results[0]).toMatchObject({
+    status: "generated",
+    poolSize: 2,
+    questionCount: 2,
+  });
+  expect(
+    inserts
+      .filter((row) => row.table === "questions")
+      .some((row) => row.value.topicId === 2),
+  ).toBe(true);
+  expect(releases[1].selectionMetadata).toMatchObject({
+    policy: "cumulative-course-first",
+    topicIds: [2],
+  });
+  expect(
+    (releases[1].selectionMetadata as { courseQuestionIds: number[] }).courseQuestionIds,
+  ).toHaveLength(1);
+  expect((getDb() as ReturnType<typeof database>).execute).toHaveBeenCalled();
 });

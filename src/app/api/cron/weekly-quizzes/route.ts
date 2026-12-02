@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
-import { runWeeklyQuizzes } from "@/lib/db/weekly-quizzes";
+import { readWeeklyReadiness } from "@/lib/db/weekly-quizzes";
 
 export const maxDuration = 300;
 /** Narrow scheduler exception: this route has no user session and accepts only CRON_SECRET. */
@@ -19,7 +19,7 @@ export async function GET(request: Request) {
       { status: 401 },
     );
   try {
-    return NextResponse.json(await runWeeklyQuizzes());
+    return NextResponse.json({ onDemand: true, ...(await readWeeklyReadiness()) });
   } catch {
     return NextResponse.json(
       {
