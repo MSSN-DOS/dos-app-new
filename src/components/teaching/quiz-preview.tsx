@@ -1,4 +1,5 @@
 "use client";
+import { CheckCircle2, ChevronLeft, ChevronRight, RotateCcw } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,6 +18,7 @@ import type { QuizDraftPayloadInput } from "@/lib/validation/quiz-questions";
 import type { SubmittedAnswerInput } from "@/lib/validation/attempts";
 import { QuizIntroduction, QuizQuestionView } from "./quiz-student-view";
 import { QuizCalculator } from "./quiz-calculator";
+import { hasQuizAnswer, QuizQuestionProgress } from "./quiz-question-progress";
 function PreviewContent({
   payload,
   coverUrl,
@@ -37,9 +39,41 @@ function PreviewContent({
   ).flatMap((b) => b.questions);
   if (finished)
     return (
-      <p role="status" className="rounded-xl bg-canvas p-5 text-base text-ink">
-        Preview complete. Student results remain pending until grading and Admin release.
-      </p>
+      <div className="space-y-5 rounded-2xl border border-line bg-panel p-6 text-center sm:p-10">
+        <CheckCircle2 className="mx-auto size-10 text-primary" aria-hidden="true" />
+        <h2 className="text-xl font-semibold text-ink">Preview complete</h2>
+        <p role="status" className="mx-auto max-w-md text-base text-sub">
+          No attempt was submitted. Student results remain pending until grading and Admin
+          release.
+        </p>
+        <Button
+          type="button"
+          variant="outline"
+          className="min-h-11"
+          onClick={() => {
+            setFinished(false);
+            setStarted(false);
+            setIndex(0);
+            setAnswers({});
+          }}
+        >
+          <RotateCcw className="size-4" aria-hidden="true" />
+          Restart preview
+        </Button>
+      </div>
+    );
+  if (rows.length === 0)
+    return (
+      <div
+        role="status"
+        className="rounded-xl border border-line bg-panel p-6 text-center"
+      >
+        <p className="text-lg font-semibold text-ink">No questions yet</p>
+        <p className="mt-2 text-base text-sub">
+          This quiz is still empty. Add questions in the builder to preview the
+          assessment.
+        </p>
+      </div>
     );
   if (!started)
     return (
@@ -75,10 +109,23 @@ function PreviewContent({
   const passage = payload.passages.find((p) => p.clientKey === q.passageKey);
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-base text-sub">
-          Question {index + 1} of {rows.length}
+      <div className="space-y-2 rounded-2xl border border-line bg-panel p-4 sm:p-5">
+        <p className="break-words text-lg font-semibold tracking-tight text-ink">
+          {payload.details.title || "Untitled quiz"}
         </p>
+        <QuizQuestionProgress
+          current={index}
+          answered={rows.map((row, i) =>
+            hasQuizAnswer(
+              {
+                questionType: row.questionType,
+                blankIndexes: (row.blanks ?? []).map((_, j) => j + 1),
+              },
+              answers[i],
+            ),
+          )}
+          onSelect={setIndex}
+        />
         {payload.settings.showCalculator && <QuizCalculator />}
       </div>
       <QuizQuestionView
@@ -110,7 +157,7 @@ function PreviewContent({
             setIndex(index + 1);
         }}
       />
-      <div className="flex justify-between gap-3">
+      <div className="sticky bottom-0 z-10 flex items-center justify-between gap-2 rounded-xl border border-line bg-panel/95 p-3 backdrop-blur-sm">
         <Button
           type="button"
           variant="outline"
@@ -118,6 +165,7 @@ function PreviewContent({
           disabled={index === 0}
           onClick={() => setIndex(index - 1)}
         >
+          <ChevronLeft className="size-4" aria-hidden="true" />
           Previous
         </Button>
         <Button
@@ -127,7 +175,8 @@ function PreviewContent({
             index < rows.length - 1 ? setIndex(index + 1) : setFinished(true)
           }
         >
-          {index < rows.length - 1 ? "Next question" : "Submit preview"}
+          {index < rows.length - 1 ? "Next question" : "Finish preview"}
+          <ChevronRight className="size-4" aria-hidden="true" />
         </Button>
       </div>
     </div>
@@ -146,11 +195,11 @@ export function QuizPreview({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[95dvh] overflow-y-auto border-line bg-canvas text-ink sm:max-w-4xl">
+      <DialogContent className="max-h-[95dvh] w-[calc(100%-1rem)] overflow-y-auto rounded-2xl border-line bg-canvas p-4 text-ink sm:max-w-3xl sm:p-6">
         <DialogHeader>
           <DialogTitle>Student preview</DialogTitle>
           <DialogDescription className="text-sub">
-            Explore the instructions and questions as a student.
+            Try the student experience. Your answers here are not saved.
           </DialogDescription>
         </DialogHeader>
         <PreviewContent payload={payload} coverUrl={coverUrl} />

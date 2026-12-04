@@ -132,6 +132,17 @@ thirty seconds.
 
 ## Folder structure
 
+Course creation requires an academic session selection. This repair maps the
+already-applied academic-session schema from commit 09ae830 into the application
+and sends courses.session_id on create/update. It does not reapply that schema
+to the connected database. Before provisioning a fresh database from main's
+historical migrations, reconcile the academic-session migration history from
+board/ariori-merge; that baseline is not represented in main's old snapshots.
+
+Admins can open course details from Structure → Courses. Topic View displays
+the parent course and topic quizzes in a dialog. Related lists paginate
+independently. Quiz View opens the existing student preview.
+
 Teachers and admins create and edit questions inside **Quizzes**. In a draft
 quiz, choose **Add question** to write a question, paste questions in bulk, or
 choose **From question bank** to reuse existing published questions. The former
@@ -176,3 +187,42 @@ Full route map and API surface are in `DESIGN.md`.
 ## Source documents
 
 This repo implements the requirements, proposal, database schema, and wireframes originally reviewed by the Board's IT team on 2026-08-19, plus a follow-up alignment interview on 2026-08-22 that resolved every open question from that review (see `DESIGN.md` §Resolved Decisions for the full list). Those original documents are not duplicated here — `DESIGN.md` is now the living source of truth.
+
+## Quiz Studio and Saturday course generation
+
+Quiz Studio uses Tiptap with lazily loaded MathLive editing. MathLive font files
+are bundled locally; LaTeX remains the stored format and KaTeX/mhchem render
+preview, live questions and question papers. No third-party maths CDN is required.
+
+Automatic weekly quizzes require the new generated migration in this change,
+followed by a production deployment with a server-only `CRON_SECRET` configured
+(minimum 32 random characters). Existing deployed migrations do not include this
+new schema. Do not deploy the scheduler before applying its migration. No
+production database changes were performed during implementation.
+
+`vercel.json` schedules `/api/cron/weekly-quizzes` for Friday 23:00 UTC, which is
+Saturday 00:00 Africa/Lagos. Vercel supplies `Authorization: Bearer CRON_SECRET`;
+the route rejects missing/unconfigured credentials. Vercel cron runs on production
+deployments, not local development or preview deployments. Schedule precision
+and execution limits depend on the hosting plan; generation is idempotent and
+admins can retry from Score Release.
+
+The existing Score Release screen contains course readiness/fallback/missing
+source status. Publishing the quiz and releasing its scores remain separate:
+student scores are still held until an Admin releases them. Empty question pools
+are flagged instead of publishing empty quizzes. Generated quizzes use frozen
+question copies; each attempt saves its independently sampled question IDs, so
+resume and grading use the same set. Different students can receive different
+sets when the pool is larger than the attempt size; uniqueness is not guaranteed.
+
+### Existing academic-session baseline
+
+Migration0015 records the academic-session schema previously applied outside the
+tracked migration history;0016 contains only new weekly-quiz changes. A fresh,
+empty database runs both through `pnpm db:migrate`. If academic_sessions and
+courses.session_id already exist, first run `pnpm db:adopt:academic-sessions`
+(dry run). It verifies required columns, FK/constraints, RLS policy and all earlier
+migration hashes. Only after success run `pnpm db:adopt:academic-sessions --apply`,
+then `pnpm db:migrate`. Adoption records the verified baseline only; it does not
+alter tables or data. A partial schema or missing migration history is rejected.
+Do not skip or manually edit generated migration SQL to work around drift.

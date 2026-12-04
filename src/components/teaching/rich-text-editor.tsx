@@ -1,4 +1,12 @@
 "use client";
+import { formatFunctionExpressions } from "./format-function-expressions";
+import { bulkMathExamples } from "@/lib/quizzes/bulk-guide";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
+import { functionTextToHtml } from "@/lib/quizzes/function-math";
 
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import katex from "katex";
@@ -7,21 +15,16 @@ import {
   Bold,
   Italic,
   Underline,
-  Strikethrough,
-  Highlighter,
-  Subscript,
-  Superscript,
   ListOrdered,
   List,
-  Code,
   Quote,
-  Minus,
-  Sigma,
   ImagePlus,
   Maximize,
   Minimize,
   Pencil,
   Loader2,
+  ChevronLeft,
+  ChevronRight,
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -31,22 +34,24 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { renderRichText } from "@/lib/rich-text";
 import { hasRichTextContent, sanitizeRichText } from "@/lib/sanitize";
 import { cn } from "@/lib/utils";
 import { richTextExtensions } from "./rich-text-extensions";
 import { sciencePalettes } from "@/lib/quizzes/science-palettes";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { InlineGap, gapEditorHtml, gapStorageHtml } from "./inline-gap";
 import { resizeQuizImage } from "@/lib/quizzes/resize-image";
-import { scienceTemplates, templateLatex } from "@/lib/quizzes/science-templates";
-import { ScienceTemplateNode } from "./science-template-node";
+import {
+  scienceTemplates,
+  templateLatex,
+  scienceTemplateEditorHtml,
+} from "@/lib/quizzes/science-templates";
+import { insertMathAtSelection, moveMathPlaceholder } from "./mathlive-node-view";
 import { RichTextTools, useRichTextToolbar } from "./rich-text-toolbar";
 
 export type QuizImageUploader = (file: File) => Promise<{ url: string; path: string }>;
@@ -59,6 +64,7 @@ export interface RichTextEditorProps {
   gapAnswers?: string[];
   placeholder?: string;
   clickToEdit?: boolean;
+  compact?: boolean;
   uploadImage?: QuizImageUploader;
   readOnly?: boolean;
 }
@@ -71,6 +77,7 @@ export function RichTextEditor({
   onChange,
   placeholder = "Click to edit",
   clickToEdit = true,
+  compact = false,
   uploadImage,
   gapAnswers,
   readOnly = false,
@@ -78,51 +85,28 @@ export function RichTextEditor({
   const toolbar = useRichTextToolbar();
   const [editing, setEditing] = useState(!clickToEdit);
   const [fullscreen, setFullscreen] = useState(false);
-  const [mathOpen, setMathOpen] = useState(false);
   const [mathPanel, setMathPanel] = useState(false);
-  const [formula, setFormula] = useState("");
-  const [formulaMode, setFormulaMode] = useState<"latex" | "chemistry">("latex");
-  const formulaSource =
-    formulaMode === "chemistry" && !formula.trim().startsWith("\\ce{")
-      ? `\\ce{${formula}}`
-      : formula;
   const [palette, setPalette] = useState<keyof typeof sciencePalettes>("math");
-  const [mathTarget, setMathTarget] = useState<{
-    kind: "inline" | "block";
-    position: number;
-  } | null>(null);
-  const [blockMath, setBlockMath] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const imageInput = useRef<HTMLInputElement>(null);
-  const extensions = useMemo(
-    () => [
-      ...richTextExtensions((kind, latex, position) => {
-        setFormula(latex);
-        setFormulaMode("latex");
-        setMathTarget({ kind, position });
-        setBlockMath(kind === "block");
-        setMathOpen(true);
-      }),
-      InlineGap,
-      ScienceTemplateNode,
-    ],
-    [],
-  );
+  const extensions = useMemo(() => [...richTextExtensions(), InlineGap], []);
   const editor = useEditor({
     extensions,
     immediatelyRender: false,
     editable: !readOnly,
     content: gapAnswers
-      ? gapEditorHtml(sanitizeRichText(value), gapAnswers)
-      : sanitizeRichText(value),
+      ? gapEditorHtml(scienceTemplateEditorHtml(sanitizeRichText(value)), gapAnswers)
+      : scienceTemplateEditorHtml(sanitizeRichText(value)),
     editorProps: {
       attributes: {
         id,
         role: "textbox",
         "aria-label": label,
         "aria-multiline": "true",
-        class: "dos-rich-text min-h-32 p-3 text-base focus:outline-none",
+        class: compact
+          ? "dos-rich-text min-h-11 px-2 py-2 text-base focus:outline-none"
+          : "dos-rich-text min-h-32 p-3 text-base focus:outline-none",
       },
       handlePaste: (_view, event) => {
         const item = Array.from(event.clipboardData?.items ?? []).find((entry) =>
@@ -137,21 +121,47 @@ export function RichTextEditor({
         const text = event.clipboardData?.getData("text/plain");
         if (text) {
           event.preventDefault();
-          editor
-            ?.chain()
-            .insertContent(
-              text
-                .replaceAll("&", "&amp;")
-                .replaceAll("<", "&lt;")
-                .replaceAll(">", "&gt;"),
-            )
-            .run();
+          if (!editor?.isEditable) return true;
+          try {
+            editor
+              .chain()
+              .insertContent(`<p>${functionTextToHtml(text)}</p>`)
+              .run();
+            setError(null);
+          } catch (cause) {
+            // Preserve the pasted text when notation is incomplete; never drop it.
+            editor
+              .chain()
+              .insertContent(
+                "<p>" +
+                  text
+                    .replaceAll("&", "&amp;")
+                    .replaceAll("<", "&lt;")
+                    .replaceAll(">", "&gt;")
+                    .replace(/\r?\n/g, "<br>") +
+                  "</p>",
+              )
+              .run();
+            setError(cause instanceof Error ? cause.message : "Check the math syntax");
+          }
           return true;
         }
         return false;
       },
     },
+    onBlur: ({ editor: blurred, event }) => {
+      if (blurred.isDestroyed || !blurred.isEditable) return;
+      const target = event.relatedTarget;
+      if (target instanceof HTMLElement && blurred.view.dom.contains(target)) return;
+      try {
+        formatFunctionExpressions(blurred);
+        setError(null);
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : "Check the expression syntax");
+      }
+    },
     onUpdate: ({ editor: updated }) => {
+      if (!updated.isEditable) return;
       const answers: string[] = [];
       updated.state.doc.descendants((node) => {
         if (node.type.name === "inlineGap") answers.push(String(node.attrs.answer ?? ""));
@@ -186,47 +196,32 @@ export function RichTextEditor({
     editor?.setEditable(!readOnly);
   }, [editor, readOnly]);
   useEffect(() => {
-    if (
-      editor &&
-      gapStorageHtml(sanitizeRichText(editor.getHTML())) !== sanitizeRichText(value)
-    )
+    if (!editor) return;
+    const incoming = scienceTemplateEditorHtml(sanitizeRichText(value));
+    if (gapStorageHtml(sanitizeRichText(editor.getHTML())) !== incoming) {
       editor.commands.setContent(
-        gapAnswers
-          ? gapEditorHtml(sanitizeRichText(value), gapAnswers)
-          : sanitizeRichText(value),
+        gapAnswers ? gapEditorHtml(incoming, gapAnswers) : incoming,
         { emitUpdate: false },
       );
+      return;
+    }
+    if (gapAnswers) {
+      // Answers are stored outside the HTML. Reconcile them without replacing the
+      // document, which would discard an active formula's caret during autosave.
+      const tr = editor.state.tr;
+      let index = 0;
+      editor.state.doc.descendants((node, position) => {
+        if (node.type.name !== "inlineGap") return;
+        const answer = gapAnswers[index++] ?? "";
+        if (answer !== node.attrs.answer)
+          tr.setNodeMarkup(position, undefined, { ...node.attrs, answer });
+      });
+      if (tr.docChanged) editor.view.dispatch(tr.setMeta("preventUpdate", true));
+    }
   }, [editor, value, gapAnswers]);
 
-  function insertMath() {
-    if (!editor || !formula.trim()) return;
-    try {
-      katex.renderToString(formulaSource, {
-        throwOnError: true,
-        trust: false,
-        maxSize: 20,
-        maxExpand: 1000,
-      });
-      if (mathTarget?.kind === "inline")
-        editor
-          .chain()
-          .focus()
-          .updateInlineMath({ pos: mathTarget.position, latex: formulaSource })
-          .run();
-      else if (mathTarget?.kind === "block")
-        editor
-          .chain()
-          .focus()
-          .updateBlockMath({ pos: mathTarget.position, latex: formulaSource })
-          .run();
-      else if (blockMath)
-        editor.chain().focus().insertBlockMath({ latex: formulaSource }).run();
-      else editor.chain().focus().insertInlineMath({ latex: formulaSource }).run();
-      setError(null);
-      setMathOpen(false);
-    } catch {
-      setError("Check the LaTeX syntax before inserting this equation.");
-    }
+  function insertMath(pattern: string, bodySlot = 0) {
+    if (editor) insertMathAtSelection(editor, pattern, bodySlot);
   }
 
   async function insertImage(file: File) {
@@ -279,38 +274,6 @@ export function RichTextEditor({
       },
     },
     {
-      label: "Strikethrough",
-      icon: Strikethrough,
-      mark: "strike",
-      run: () => {
-        editor?.chain().focus().toggleStrike().run();
-      },
-    },
-    {
-      label: "Highlight",
-      icon: Highlighter,
-      mark: "highlight",
-      run: () => {
-        editor?.chain().focus().toggleHighlight().run();
-      },
-    },
-    {
-      label: "Subscript",
-      icon: Subscript,
-      mark: "subscript",
-      run: () => {
-        editor?.chain().focus().toggleSubscript().run();
-      },
-    },
-    {
-      label: "Superscript",
-      icon: Superscript,
-      mark: "superscript",
-      run: () => {
-        editor?.chain().focus().toggleSuperscript().run();
-      },
-    },
-    {
       label: "Numbered list",
       icon: ListOrdered,
       mark: "orderedList",
@@ -327,14 +290,6 @@ export function RichTextEditor({
       },
     },
     {
-      label: "Code",
-      icon: Code,
-      mark: "code",
-      run: () => {
-        editor?.chain().focus().toggleCode().run();
-      },
-    },
-    {
       label: "Blockquote",
       icon: Quote,
       mark: "blockquote",
@@ -342,29 +297,12 @@ export function RichTextEditor({
         editor?.chain().focus().toggleBlockquote().run();
       },
     },
-    {
-      label: "Horizontal rule",
-      icon: Minus,
-      run: () => {
-        editor?.chain().focus().setHorizontalRule().run();
-      },
-    },
-    {
-      label: "Insert equation",
-      icon: Sigma,
-      run: () => {
-        setFormula("");
-        setMathTarget(null);
-        setBlockMath(false);
-        setError(null);
-        setMathOpen(true);
-      },
-    },
   ];
   const content = (expanded: boolean) => (
     <div
       className={cn(
-        "min-w-0 overflow-hidden rounded-lg border bg-background text-foreground focus-within:ring-2 focus-within:ring-ring/50",
+        "min-w-0 overflow-hidden rounded-lg bg-background text-foreground focus-within:ring-2 focus-within:ring-ring/50",
+        !compact && "border",
         expanded && "flex min-h-0 flex-1 flex-col",
       )}
     >
@@ -373,7 +311,7 @@ export function RichTextEditor({
           <div
             role="group"
             aria-label={`${label} formatting`}
-            className="flex flex-wrap gap-1 border-b bg-muted p-1"
+            className="flex flex-wrap items-center gap-0 rounded-t-lg border-b border-line bg-canvas p-1"
           >
             {actions.map(({ label: actionLabel, icon: Icon, mark, run }) => (
               <Button
@@ -394,45 +332,26 @@ export function RichTextEditor({
                 <Icon className="size-4" aria-hidden="true" />
               </Button>
             ))}
-            {gapAnswers && (
-              <Button
-                type="button"
-                variant="ghost"
-                className="size-11 p-0 text-base"
-                aria-label="Insert gap"
-                title="Insert gap"
-                onMouseDown={(event) => event.preventDefault()}
-                onPointerDown={(event) => event.preventDefault()}
-                onClick={() => {
-                  editor
-                    ?.chain()
-                    .focus()
-                    .insertContent({ type: "inlineGap", attrs: { answer: "" } })
-                    .run();
-                  requestAnimationFrame(() => {
-                    const inputs = document
-                      .getElementById(id)
-                      ?.querySelectorAll<HTMLInputElement>(
-                        'input[aria-label="Accepted gap answer"]',
-                      );
-                    inputs?.[inputs.length - 1]?.focus();
-                  });
-                }}
-              >
-                [ ]
-              </Button>
-            )}
             <Button
               type="button"
               variant="ghost"
-              className="min-h-11 px-3 text-base"
-              aria-label="Science templates"
+              className={cn(
+                "size-11 shrink-0 p-0 font-serif text-lg italic",
+                mathPanel && "bg-brand/10 text-brand ring-1 ring-inset ring-brand/30",
+              )}
+              data-math-tools
+              aria-label="Math and science"
+              title="Math and science"
               aria-expanded={mathPanel}
+              aria-pressed={mathPanel}
               onMouseDown={(event) => event.preventDefault()}
               onPointerDown={(event) => event.preventDefault()}
-              onClick={() => setMathPanel(!mathPanel)}
+              onClick={() => {
+                setPalette("math");
+                setMathPanel(!mathPanel);
+              }}
             >
-              Math / science
+              fx
             </Button>
             <Button
               type="button"
@@ -465,8 +384,43 @@ export function RichTextEditor({
           </div>
         )}
         {mathPanel && !readOnly && (
-          <div className="min-w-0 space-y-3 border-b bg-canvas p-2">
+          <div data-math-tools className="min-w-0 space-y-3 border-b bg-canvas p-2">
+            <p className="px-1 text-base text-muted-foreground">
+              Add templates at your cursor, including inside another equation, or type
+              $frac(a, b)$ and leave the field to format it. Arrow keys move through
+              equations; Enter returns to text.
+            </p>
+            <Collapsible>
+              <CollapsibleTrigger asChild>
+                <Button type="button" variant="ghost" className="min-h-11 text-base">
+                  Function syntax
+                </Button>
+              </CollapsibleTrigger>
+              <CollapsibleContent className="space-y-2 px-1 pb-2 text-base">
+                <p>
+                  Wrap functions in $…$. Paste formats immediately; typed text formats
+                  when you leave the field. Invalid expressions stay as text. Equations
+                  remain editable.
+                </p>
+                <div className="grid min-w-0 gap-2 sm:grid-cols-2">
+                  {bulkMathExamples.map((example) => (
+                    <code
+                      className="break-words rounded-lg bg-muted p-2 [overflow-wrap:anywhere]"
+                      key={example}
+                    >
+                      {example}
+                    </code>
+                  ))}
+                </div>
+                <p>
+                  Functions nest: $int(0, 1, frac(sqrt(x), 2), x)$. Use x, not dx.
+                  Chemistry text and units use quotes. Formatting does not calculate or
+                  balance reactions.
+                </p>
+              </CollapsibleContent>
+            </Collapsible>
             <Tabs
+              className="min-w-0 w-full max-w-full flex-col"
               value={palette}
               onValueChange={(value) => {
                 if (
@@ -480,91 +434,108 @@ export function RichTextEditor({
             >
               <TabsList
                 aria-label="Template subject"
-                className="grid h-auto w-full grid-cols-2 sm:grid-cols-4"
+                variant="line"
+                className="h-auto! min-h-11 min-w-0 w-full max-w-full justify-start overflow-x-auto rounded-none border-b border-line p-0"
               >
                 {(["math", "physics", "chemistry", "symbols"] as const).map((key) => (
                   <TabsTrigger
                     value={key}
                     key={key}
-                    className="min-h-11 text-base capitalize"
+                    className="h-11 flex-none shrink-0 rounded-none border-0 border-b-2 border-transparent px-3 text-base capitalize shadow-none after:hidden data-[state=active]:border-brand data-[state=active]:bg-transparent data-[state=active]:text-brand data-[state=active]:shadow-none"
                   >
                     {key}
                   </TabsTrigger>
                 ))}
               </TabsList>
+              <TabsContent value={palette} className="min-w-0 space-y-2">
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {scienceTemplates
+                    .filter((template) => template.group === palette)
+                    .map((template) => (
+                      <Button
+                        key={template.id}
+                        type="button"
+                        variant="outline"
+                        aria-label={`Insert ${template.label} template`}
+                        title={template.label}
+                        className="h-auto min-h-11 min-w-0 overflow-hidden p-2"
+                        onMouseDown={(event) => event.preventDefault()}
+                        onPointerDown={(event) => event.preventDefault()}
+                        onClick={() => {
+                          const bodySlot = template.slots.findIndex((slot) =>
+                            /^(Expression|Base|Numerator|Function|Vector|Quantity)/.test(
+                              slot,
+                            ),
+                          );
+                          insertMath(template.pattern, Math.max(0, bodySlot));
+                        }}
+                      >
+                        <span
+                          className="pointer-events-none max-w-full overflow-x-auto"
+                          aria-hidden="true"
+                          dangerouslySetInnerHTML={{
+                            __html: katex.renderToString(
+                              templateLatex(
+                                template.id,
+                                template.slots.map(() => "x"),
+                              ),
+                              {
+                                trust: false,
+                                throwOnError: false,
+                                maxExpand: 1000,
+                                maxSize: 20,
+                              },
+                            ),
+                          }}
+                        />
+                      </Button>
+                    ))}
+                </div>
+                {palette === "symbols" && (
+                  <div className="grid grid-cols-4 gap-2">
+                    {sciencePalettes.symbols.map((item) => (
+                      <Button
+                        key={item.label}
+                        variant="outline"
+                        type="button"
+                        className="min-h-11 min-w-0 text-base"
+                        onMouseDown={(event) => event.preventDefault()}
+                        onPointerDown={(event) => event.preventDefault()}
+                        onClick={() => insertMath(item.latex)}
+                      >
+                        {item.label}
+                      </Button>
+                    ))}
+                  </div>
+                )}
+              </TabsContent>
             </Tabs>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {scienceTemplates
-                .filter((template) => template.group === palette)
-                .map((template) => (
-                  <Button
-                    key={template.id}
-                    type="button"
-                    variant="outline"
-                    aria-label={`Insert ${template.label} template`}
-                    title={template.label}
-                    className="h-auto min-h-11 min-w-0 overflow-hidden p-2"
-                    onMouseDown={(event) => event.preventDefault()}
-                    onPointerDown={(event) => event.preventDefault()}
-                    onClick={() => {
-                      const before = editor?.state.selection.from ?? 0;
-                      editor
-                        ?.chain()
-                        .focus()
-                        .insertContent({
-                          type: "scienceTemplate",
-                          attrs: {
-                            templateId: template.id,
-                            values: template.slots.map(() => ""),
-                          },
-                        })
-                        .run();
-                      requestAnimationFrame(() => {
-                        const node = editor?.view.nodeDOM(before);
-                        if (node instanceof HTMLElement)
-                          node
-                            .querySelector<HTMLInputElement>("[data-science-slot]")
-                            ?.focus();
-                      });
-                    }}
-                  >
-                    <span
-                      className="max-w-full overflow-x-auto"
-                      aria-hidden="true"
-                      dangerouslySetInnerHTML={{
-                        __html: katex.renderToString(
-                          templateLatex(
-                            template.id,
-                            template.slots.map(() => "x"),
-                          ),
-                          {
-                            trust: false,
-                            throwOnError: false,
-                            maxExpand: 1000,
-                            maxSize: 20,
-                          },
-                        ),
-                      }}
-                    />
-                  </Button>
-                ))}
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {sciencePalettes[palette].map((item) => (
+            <div className="flex items-center justify-between gap-2 border-t border-line pt-2">
+              <span className="text-sm text-muted-foreground">Equation slots</span>
+              <div className="flex gap-1">
                 <Button
-                  key={item.label}
-                  variant="outline"
                   type="button"
-                  className="min-h-11 text-base"
-                  onMouseDown={(event) => event.preventDefault()}
+                  variant="ghost"
+                  className="size-11 p-0"
+                  aria-label="Previous equation slot"
                   onPointerDown={(event) => event.preventDefault()}
-                  onClick={() =>
-                    editor?.chain().focus().insertInlineMath({ latex: item.latex }).run()
-                  }
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => editor && moveMathPlaceholder(editor, true)}
                 >
-                  {item.label}
+                  <ChevronLeft className="size-4" />
                 </Button>
-              ))}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="size-11 p-0"
+                  aria-label="Next equation slot"
+                  onPointerDown={(event) => event.preventDefault()}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => editor && moveMathPlaceholder(editor)}
+                >
+                  <ChevronRight className="size-4" />
+                </Button>
+              </div>
             </div>
           </div>
         )}
@@ -584,12 +555,29 @@ export function RichTextEditor({
         editor={editor}
         className={cn("min-w-0", expanded && "min-h-0 flex-1 overflow-y-auto")}
       />
-      {error && !mathOpen && (
+      {error && (
         <p role="alert" className="px-3 pb-3 text-base text-destructive">
           {error}
         </p>
       )}
-      {clickToEdit && !expanded && (
+      {gapAnswers && !readOnly && (
+        <Button
+          type="button"
+          variant="ghost"
+          className="min-h-11 text-base"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => {
+            editor
+              ?.chain()
+              .focus()
+              .insertContent({ type: "inlineGap", attrs: { answer: "" } })
+              .run();
+          }}
+        >
+          Insert gap [ ]
+        </Button>
+      )}
+      {clickToEdit && !compact && !expanded && (
         <div className="border-t p-1">
           <Button
             type="button"
@@ -612,7 +600,12 @@ export function RichTextEditor({
         if (editing || fullscreen) toolbar?.activate(id);
       }}
     >
-      <Label htmlFor={editing ? id : `${id}-edit`}>{label}</Label>
+      <Label
+        className={compact ? "sr-only" : undefined}
+        htmlFor={editing ? id : `${id}-edit`}
+      >
+        {label}
+      </Label>
       {!fullscreen &&
         (editing ? (
           content(false)
@@ -621,7 +614,12 @@ export function RichTextEditor({
             id={`${id}-edit`}
             type="button"
             variant="outline"
-            className="h-auto min-h-24 w-full justify-start whitespace-normal p-3 text-left text-base"
+            className={cn(
+              "h-auto w-full justify-start whitespace-normal text-left text-base",
+              compact
+                ? "min-h-11 border-0 bg-transparent px-2 py-2 shadow-none"
+                : "min-h-24 p-3",
+            )}
             aria-label={`Edit ${label}`}
             onClick={() => {
               if (!readOnly) setEditing(true);
@@ -642,7 +640,15 @@ export function RichTextEditor({
           </Button>
         ))}
       <Dialog open={fullscreen} onOpenChange={setFullscreen}>
-        <DialogContent className="flex h-[90dvh] w-[calc(100%-2rem)] max-w-5xl flex-col sm:max-w-5xl">
+        <DialogContent
+          className="flex h-[90dvh] w-[calc(100%-2rem)] max-w-5xl flex-col sm:max-w-5xl"
+          onEscapeKeyDown={(event) => {
+            // Radix listens during capture, before MathLive can handle Escape.
+            // Leave the equation first; a subsequent Escape may close fullscreen.
+            if (document.activeElement?.matches(".dos-math-field"))
+              event.preventDefault();
+          }}
+        >
           <DialogHeader>
             <DialogTitle>{label}</DialogTitle>
             <DialogDescription>
@@ -650,160 +656,6 @@ export function RichTextEditor({
             </DialogDescription>
           </DialogHeader>
           {fullscreen && content(true)}
-        </DialogContent>
-      </Dialog>
-      <Dialog open={mathOpen} onOpenChange={setMathOpen}>
-        <DialogContent className="max-h-[95dvh] w-[calc(100%-1rem)] overflow-y-auto border-line bg-panel text-ink sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>{mathTarget ? "Edit equation" : "Insert equation"}</DialogTitle>
-            <DialogDescription>
-              Enter LaTeX, for example \frac&#123;1&#125;&#123;2&#125; or E = mc^2.
-            </DialogDescription>
-          </DialogHeader>
-          <Tabs
-            value={formulaMode}
-            onValueChange={(mode) => {
-              if (mode === "latex" || mode === "chemistry") setFormulaMode(mode);
-            }}
-          >
-            <TabsList
-              className="grid h-auto w-full grid-cols-2"
-              aria-label="Formula input mode"
-            >
-              <TabsTrigger value="latex" className="min-h-11 text-base">
-                LaTeX
-              </TabsTrigger>
-              <TabsTrigger value="chemistry" className="min-h-11 text-base">
-                Chemistry shorthand
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
-          <Label htmlFor={`${id}-latex`}>
-            {formulaMode === "chemistry"
-              ? "Chemical formula or reaction"
-              : "LaTeX equation"}
-          </Label>
-          <Tabs
-            value={palette}
-            onValueChange={(value) => {
-              if (
-                value === "math" ||
-                value === "physics" ||
-                value === "chemistry" ||
-                value === "symbols"
-              )
-                setPalette(value);
-            }}
-          >
-            <TabsList
-              aria-label="Science formula palettes"
-              className="grid h-auto w-full grid-cols-2 sm:grid-cols-4 sm:gap-1"
-            >
-              {(["math", "physics", "chemistry", "symbols"] as const).map((key) => (
-                <TabsTrigger
-                  key={key}
-                  value={key}
-                  className="min-h-11 text-base capitalize"
-                >
-                  {key}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {sciencePalettes[palette].map((example) => (
-              <Button
-                key={example.label}
-                type="button"
-                variant="outline"
-                className="h-auto min-h-11 whitespace-normal text-base"
-                onClick={() => {
-                  setFormula(example.latex);
-                  setFormulaMode(
-                    example.latex.startsWith("\\ce{") ? "chemistry" : "latex",
-                  );
-                  setError(null);
-                }}
-              >
-                {example.label}
-              </Button>
-            ))}
-          </div>
-          <Textarea
-            id={`${id}-latex`}
-            value={formula}
-            maxLength={2048}
-            className="min-h-24 text-base font-mono"
-            onChange={(event) => {
-              setFormula(event.target.value);
-              setError(null);
-            }}
-          />
-          <div className="space-y-2">
-            <p className="text-base font-semibold">Formula preview</p>
-            <div
-              className="dos-rich-text min-w-0 overflow-x-auto rounded-xl border border-line bg-canvas p-3 text-base"
-              aria-live="polite"
-              dangerouslySetInnerHTML={{
-                __html: (() => {
-                  try {
-                    return formula
-                      ? katex.renderToString(formulaSource, {
-                          throwOnError: false,
-                          trust: false,
-                          maxExpand: 1000,
-                          maxSize: 20,
-                        })
-                      : "Enter an equation or choose an example.";
-                  } catch {
-                    return "Check the formula syntax.";
-                  }
-                })(),
-              }}
-            />
-            <p className="text-base text-sub">
-              {formulaMode === "chemistry"
-                ? "Example: N2 + 3H2 <=>[Fe][450°C] 2NH3"
-                : "Use LaTeX for mathematics or select Chemistry shorthand for reactions."}
-            </p>
-          </div>
-          {!mathTarget && (
-            <div className="flex gap-2">
-              <Button
-                type="button"
-                variant={blockMath ? "outline" : "default"}
-                className="min-h-11"
-                aria-pressed={!blockMath}
-                onClick={() => setBlockMath(false)}
-              >
-                Inline
-              </Button>
-              <Button
-                type="button"
-                variant={blockMath ? "default" : "outline"}
-                className="min-h-11"
-                aria-pressed={blockMath}
-                onClick={() => setBlockMath(true)}
-              >
-                Separate line
-              </Button>
-            </div>
-          )}
-          {error && (
-            <p role="alert" className="text-base text-destructive">
-              {error}
-            </p>
-          )}
-          <DialogFooter>
-            <Button
-              type="button"
-              className="min-h-11"
-              disabled={!formula.trim()}
-              onClick={insertMath}
-            >
-              {mathTarget ? "Update equation" : "Insert equation"}
-            </Button>
-          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

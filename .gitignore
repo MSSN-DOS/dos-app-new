@@ -9,5 +9,5 @@ node_modules/
 .tmp/
 .vscode/
 config.bat
-.env.*
 *.patch
+_vscode/

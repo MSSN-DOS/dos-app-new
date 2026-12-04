@@ -92,7 +92,7 @@ export function QuizPublishDialog({
           <DialogDescription className="text-base text-sub">
             {blocked
               ? "Tap an item to jump straight to it."
-              : "Students can start attempts as soon as it is live."}
+              : "Students can start attempts during the quiz’s availability window."}
           </DialogDescription>
         </DialogHeader>
 
@@ -132,7 +132,7 @@ export function QuizPublishDialog({
                   aria-hidden
                   className="mt-0.5 size-5 shrink-0 text-success"
                 />
-                Questions and settings lock while it is live. Unpublish to change them.
+                Questions and settings lock when published. Once an attempt starts, they stay locked even after unpublishing.
               </li>
               {summary.quizType === "course" && (
                 <li className="flex items-start gap-2">
@@ -140,8 +140,7 @@ export function QuizPublishDialog({
                     aria-hidden
                     className="mt-0.5 size-5 shrink-0 text-success"
                   />
-                  Course quizzes open on their week start and count toward CGPA and
-                  Post-UTME.
+                  Released course quiz scores count toward CGPA or Post-UTME.
                 </li>
               )}
             </ul>

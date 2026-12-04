@@ -1,12 +1,23 @@
-﻿"use client";
+"use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, Pencil, Trash2, SearchX, Layers, GraduationCap, Plus, Filter, Calendar, X } from "lucide-react";
+import {
+  Archive,
+  ChevronLeft,
+  ChevronRight,
+  Pencil,
+  Trash2,
+  Search,
+  SearchX,
+  Layers,
+  Plus,
+  X,
+} from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { DeleteQuizDialog, type DeleteQuizTarget } from "./delete-quiz-dialog";
+import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -15,10 +26,20 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { apiFetch } from "@/lib/auth/client-fetch";
-import { NewQuizDialog } from "@/components/teaching/new-quiz-dialog";
-import { useAuthoringSubjects } from "@/components/teaching/use-authoring-subjects";
+import { DeleteQuizDialog, type DeleteQuizTarget } from "./delete-quiz-dialog";
+import { NewQuizDialog } from "./new-quiz-dialog";
+import { QuizPreviewAction } from "./quiz-preview-action";
+import { useAuthoringSubjects } from "./use-authoring-subjects";
 
 type QuizRow = {
   id: number;
@@ -30,230 +51,420 @@ type QuizRow = {
   weekStart: string | null;
   questionCount: number;
   status: "draft" | "published";
+  hasAttempts: boolean;
   courseCode: string | null;
   subjectName: string | null;
 };
-
-const ALL = "__all__";
-const PAGE_SIZE = 10;
 type PageMeta = { page: number; pageSize: number; total: number; totalPages: number };
 type PaginatedQuizzes = { data: QuizRow[]; meta: PageMeta };
+type FilterTab = "all" | "topic" | "course" | "draft";
+const ALL = "__all__";
+const PAGE_SIZE = 10;
+const TYPE_LABEL = { topic: "Topic Quiz", course: "Course Quiz" } as const;
+const SERIF = { fontFamily: "var(--font-fraunces), serif" } as const;
 
-const TYPE_LABEL: Record<QuizRow["quizType"], string> = {
-  topic: "Topic Quiz",
-  course: "Course Quiz",
-};
+function QuizStatus({ quiz }: { quiz: QuizRow }) {
+  return (
+    <span
+      className={`inline-flex shrink-0 rounded-full border px-2.5 py-1 text-xs font-medium ${quiz.status === "published" ? "border-brand/25 bg-brand/10 text-brand" : "border-line bg-canvas text-sub"}`}
+    >
+      {quiz.status === "published"
+        ? "Published"
+        : quiz.hasAttempts
+          ? "Archived"
+          : "Draft"}
+    </span>
+  );
+}
 
-// Shared by /teacher/quizzes and /admin/quizzes — the API is role-guarded
-// admin+teacher, so the same UI serves both shells. `basePath` is the page
-// route prefix (without trailing slash) used for builder navigation.
+// Both authoring roles use the same catalogue, create flow and preview.
 export function QuizzesView({ basePath }: { basePath: string }) {
   const router = useRouter();
-
-  const [filterType, setFilterType] = useState<string>(ALL);
-  const [filterCourse, setFilterCourse] = useState<string>(ALL);
+  const [filterTab, setFilterTab] = useState<FilterTab>("all");
+  const [filterCourse, setFilterCourse] = useState(ALL);
+  const [searchInput, setSearchInput] = useState("");
+  const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
-
   const [editorOpen, setEditorOpen] = useState(false);
-  const isAdmin = basePath.startsWith("/admin");
   const [deleting, setDeleting] = useState<DeleteQuizTarget | null>(null);
-  const deleteBtn = (quiz: DeleteQuizTarget) =>
-    isAdmin ? (
-      <Button variant="ghost" size="sm" className="min-h-11 min-w-11 rounded-xl text-ruby hover:bg-ruby/10 hover:text-ruby" aria-label={`Delete ${quiz.title}`} onClick={() => setDeleting(quiz)}><Trash2 className="size-4" /></Button>
-    ) : null;
-  const { courses } = useAuthoringSubjects();
+  const isAdmin = basePath.startsWith("/admin");
+  const {
+    courses,
+    isError: subjectsError,
+    refetch: refetchSubjects,
+  } = useAuthoringSubjects();
 
   const quizzesQuery = useQuery({
-    queryKey: ["teacher", "quizzes", filterType, filterCourse, page],
+    queryKey: ["teacher", "quizzes", filterTab, filterCourse, search, page],
     queryFn: () => {
-      const params = new URLSearchParams();
-      if (filterType !== ALL) params.set("type", filterType);
+      const params = new URLSearchParams({
+        page: String(page),
+        pageSize: String(PAGE_SIZE),
+      });
+      if (filterTab === "topic" || filterTab === "course") params.set("type", filterTab);
+      if (filterTab === "draft") params.set("status", "draft");
       if (filterCourse !== ALL) params.set("courseId", filterCourse);
-      params.set("page", String(page));
-      params.set("pageSize", String(PAGE_SIZE));
-      const qs = params.toString();
-      return apiFetch<PaginatedQuizzes>(`/teacher/quizzes${qs ? `?${qs}` : ""}`).then((r) => ({ ...r, data: r.data ?? [] }));
+      if (search) params.set("search", search);
+      return apiFetch<PaginatedQuizzes>(`/teacher/quizzes?${params}`).then((result) => ({
+        ...result,
+        data: result.data ?? [],
+      }));
     },
   });
-
   const quizzes = quizzesQuery.data?.data ?? [];
-  const filtersActive = filterType !== ALL || filterCourse !== ALL;
   const total = quizzesQuery.data?.meta.total ?? 0;
+  const filtersActive = filterTab !== "all" || filterCourse !== ALL || search !== "";
 
-  return (
-    <div className="space-y-6">
-      {/* header */}
-      <div className="space-y-4">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-          <div className="min-w-0">
-            <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-brand" style={{ fontFamily: "JetBrains Mono, monospace" }}>
-              <Layers className="size-3" /> Quizzes
-            </p>
-            <h1 className="mt-1 text-[28px] font-bold leading-none tracking-tight text-ink sm:text-[32px]" style={{ fontFamily: "var(--font-fraunces), serif" }}>
-              Quizzes
-            </h1>
-            <p className="mt-2 max-w-xl text-[13px] leading-relaxed text-sub">
-              Create topic quizzes anytime, or weekly course quizzes for Sat–Sun assessments.
-            </p>
-          </div>
+  function clearFilters() {
+    setFilterTab("all");
+    setFilterCourse(ALL);
+    setSearch("");
+    setSearchInput("");
+    setPage(1);
+  }
+  function actions(quiz: QuizRow) {
+    return (
+      <div className="flex flex-wrap items-center gap-1">
+        <QuizPreviewAction id={quiz.id} />
+        <Button
+          variant="outline"
+          className="min-h-11 rounded-xl border-line bg-panel text-ink hover:bg-canvas"
+          onClick={() => router.push(`${basePath}/${quiz.id}`)}
+          aria-label={`Open ${quiz.title}`}
+        >
+          <Pencil className="size-4" />
+          Open
+        </Button>
+        {isAdmin && (quiz.status === "published" || !quiz.hasAttempts) && (
           <Button
-            className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl bg-brand px-5 text-sm font-semibold text-white shadow-[0_8px_20px_rgba(91,127,255,0.35)] hover:bg-brand-hover"
-            onClick={() => setEditorOpen(true)}
+            variant="ghost"
+            className={`min-h-11 min-w-11 rounded-xl ${quiz.hasAttempts ? "text-sub" : "text-ruby hover:bg-ruby/10 hover:text-ruby"}`}
+            aria-label={`${quiz.hasAttempts ? "Archive" : "Delete"} ${quiz.title}`}
+            onClick={() => setDeleting(quiz)}
           >
-            <Plus className="size-4" /> New quiz
-          </Button>
-        </div>
-
-        <div className="grid grid-cols-3 gap-2 sm:gap-3">
-          {[
-            { label: "Total", value: total, sub: "quizzes", accent: "text-ink" },
-            { label: "Topic", value: quizzes.filter((q) => q.quizType === "topic").length, sub: "in view", accent: "text-gold" },
-            { label: "Course", value: quizzes.filter((q) => q.quizType === "course").length, sub: "in view", accent: "text-brand" },
-          ].map((s) => (
-            <div key={s.label} className="rounded-2xl border border-line bg-panel px-3 py-3 sm:px-4">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-faint" style={{ fontFamily: "JetBrains Mono, monospace" }}>{s.label}</p>
-              <p className={`mt-1 text-xl font-bold leading-none ${s.accent}`} style={{ fontFamily: "var(--font-fraunces), serif" }}>{s.value}</p>
-              <p className="mt-1 text-[11px] text-faint">{s.sub}</p>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* filters */}
-      <div className="rounded-2xl border border-line bg-panel p-3 sm:p-4">
-        <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-faint" style={{ fontFamily: "JetBrains Mono, monospace" }}>
-          <Filter className="size-3.5" /> Filters
-          {filtersActive && <span className="rounded-full bg-brand px-2 py-0.5 text-[10px] text-white">active</span>}
-        </div>
-        <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-          <Select value={filterType} onValueChange={(v) => { setFilterType(v); setPage(1); }}>
-            <SelectTrigger className="w-full rounded-xl border-line bg-canvas text-ink sm:w-44" aria-label="Filter by type">
-              <SelectValue placeholder="All types" />
-            </SelectTrigger>
-            <SelectContent className="border-line bg-panel text-ink">
-              <SelectItem value={ALL}>All types</SelectItem>
-              <SelectItem value="topic">Topic Quiz</SelectItem>
-              <SelectItem value="course">Course Quiz</SelectItem>
-            </SelectContent>
-          </Select>
-          <Select value={filterCourse} onValueChange={(v) => { setFilterCourse(v); setPage(1); }}>
-            <SelectTrigger className="w-full rounded-xl border-line bg-canvas text-ink sm:w-56" aria-label="Filter by course">
-              <SelectValue placeholder="All courses" />
-            </SelectTrigger>
-            <SelectContent className="border-line bg-panel text-ink">
-              <SelectItem value={ALL}>All courses</SelectItem>
-              {courses.map((c) => <SelectItem key={c.id} value={String(c.id)}>{c.code}</SelectItem>)}
-            </SelectContent>
-          </Select>
-          {filtersActive && (
-            <button type="button" onClick={() => { setFilterType(ALL); setFilterCourse(ALL); setPage(1); }} className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-line bg-canvas px-3 text-xs font-semibold text-sub hover:text-ink sm:min-h-11">
-              <X className="size-3.5" /> Clear
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* list */}
-      <div className="space-y-3">
-        {quizzesQuery.isPending ? (
-          <div className="space-y-3">
-            <Skeleton className="h-[88px] w-full rounded-2xl bg-line" />
-            <Skeleton className="h-[88px] w-full rounded-2xl bg-line" />
-            <Skeleton className="h-[88px] w-full rounded-2xl bg-line" />
-          </div>
-        ) : quizzesQuery.isError ? (
-          <div className="rounded-2xl border border-ruby/30 bg-ruby/10 p-6 text-center">
-            <p className="text-sm font-medium text-ink">{(quizzesQuery.error as Error).message}</p>
-            <Button variant="outline" size="sm" className="mt-3 min-h-9 rounded-xl border-line bg-panel text-ink" onClick={() => quizzesQuery.refetch()}>Try again</Button>
-          </div>
-        ) : quizzes.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-line bg-panel/60 p-10 text-center">
-            <div className="mx-auto flex size-12 items-center justify-center rounded-2xl border border-line bg-canvas">
-              <SearchX className="size-6 text-faint" />
-            </div>
-            <p className="mt-4 text-sm font-semibold text-ink" style={{ fontFamily: "var(--font-fraunces), serif" }}>{filtersActive ? "No matches" : "No quizzes yet"}</p>
-            <p className="mx-auto mt-1 max-w-sm text-xs leading-relaxed text-sub">{filtersActive ? "Try a different filter — or clear them to see everything." : "Create your first quiz — pick Topic or Course, choose the course/subject, and continue to the builder to attach questions."}</p>
-            {filtersActive ? (
-              <Button variant="outline" size="sm" className="mt-4 rounded-xl border-line bg-canvas text-ink" onClick={() => { setFilterType(ALL); setFilterCourse(ALL); setPage(1); }}>Clear filters</Button>
+            {quiz.hasAttempts ? (
+              <Archive className="size-4" />
             ) : (
-              <Button size="sm" className="mt-4 rounded-xl bg-brand text-white hover:bg-brand-hover" onClick={() => setEditorOpen(true)}><Plus className="size-4" /> New quiz</Button>
+              <Trash2 className="size-4" />
             )}
-          </div>
-        ) : (
-          <>
-            {/* mobile cards */}
-            <div className="grid gap-3 lg:hidden">
-              {quizzes.map((quiz) => (
-                <div key={quiz.id} className="group relative overflow-hidden rounded-2xl border border-line bg-panel p-4 hover:border-brand/30">
-                  <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-brand/25 to-transparent opacity-0 group-hover:opacity-100" />
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <h3 className="truncate text-[15px] font-semibold leading-5 text-ink" style={{ fontFamily: "var(--font-fraunces), serif" }}>{quiz.title}</h3>
-                      <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-sub">
-                        <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${quiz.quizType === "course" ? "border-brand/30 bg-brand/15 text-brand-soft" : "border-gold/30 bg-gold/15 text-gold"}`}>
-                          {quiz.quizType === "course" ? <GraduationCap className="size-3" /> : <Layers className="size-3" />}
-                          {TYPE_LABEL[quiz.quizType]}
-                        </span>
-                        <span className="text-faint">·</span>
-                        <span className="truncate">{quiz.courseCode ?? quiz.subjectName ?? "—"}</span>
-                      </p>
-                    </div>
-                    <span className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${quiz.status === "published" ? "bg-brand text-white" : "border border-line bg-canvas text-sub"}`}>{quiz.status}</span>
-                  </div>
-                  <div className="mt-3 flex items-center justify-between text-xs text-faint" style={{ fontFamily: "JetBrains Mono, monospace" }}>
-                    <span className="inline-flex items-center gap-1.5"><Calendar className="size-3" />{quiz.weekStart ? quiz.weekStart : "No week"} · {quiz.questionCount} Qs</span>
-                    <span className="flex items-center gap-1">{deleteBtn(quiz)}<Button variant="ghost" size="sm" className="min-h-9 rounded-xl bg-canvas text-ink hover:bg-line hover:text-white" onClick={() => router.push(`${basePath}/${quiz.id}`)}><Pencil className="size-3.5" />Open builder</Button></span>
-                  </div>
-                </div>
-              ))}
-            </div>
-            {/* desktop table */}
-            <div className="hidden overflow-hidden rounded-2xl border border-line bg-panel lg:block">
-              <Table aria-label="Quizzes">
-                <TableHeader>
-                  <TableRow className="border-line bg-canvas/60 hover:bg-canvas/60">
-                    <TableHead className="h-10 text-[11px] font-semibold uppercase tracking-[0.1em] text-faint" style={{ fontFamily: "JetBrains Mono, monospace" }}>Quiz</TableHead>
-                    <TableHead className="h-10 text-[11px] font-semibold uppercase tracking-[0.1em] text-faint" style={{ fontFamily: "JetBrains Mono, monospace" }}>Type</TableHead>
-                    <TableHead className="h-10 text-[11px] font-semibold uppercase tracking-[0.1em] text-faint" style={{ fontFamily: "JetBrains Mono, monospace" }}>Course / Subject</TableHead>
-                    <TableHead className="h-10 text-[11px] font-semibold uppercase tracking-[0.1em] text-faint" style={{ fontFamily: "JetBrains Mono, monospace" }}>Status</TableHead>
-                    <TableHead className="h-10 text-right text-[11px] font-semibold uppercase tracking-[0.1em] text-faint" style={{ fontFamily: "JetBrains Mono, monospace" }}>Action</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {quizzes.map((quiz) => (
-                    <TableRow key={quiz.id} className="border-line hover:bg-canvas/40">
-                      <TableCell className="max-w-[22rem] truncate font-medium text-ink">{quiz.title}</TableCell>
-                      <TableCell>
-                        <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold ${quiz.quizType === "course" ? "border-brand/30 bg-brand/12 text-brand-soft" : "border-gold/30 bg-gold/12 text-gold"}`}>{TYPE_LABEL[quiz.quizType]}</span>
-                      </TableCell>
-                      <TableCell className="text-sm text-sub">{quiz.courseCode ?? quiz.subjectName ?? "—"}<span className="text-faint">{quiz.weekStart ? ` · ${quiz.weekStart}` : ""} · {quiz.questionCount} Qs</span></TableCell>
-                      <TableCell><span className={`rounded-full px-2.5 py-1 text-xs font-bold ${quiz.status === "published" ? "bg-brand text-white" : "border border-line bg-canvas text-sub"}`}>{quiz.status === "published" ? "Published" : "Draft"}</span></TableCell>
-                      <TableCell className="text-right"><span className="inline-flex items-center gap-1">{deleteBtn(quiz)}<Button variant="ghost" size="sm" className="min-h-9 rounded-xl hover:bg-line hover:text-white" onClick={() => router.push(`${basePath}/${quiz.id}`)}><Pencil className="size-3.5" />Edit</Button></span></TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          </>
+          </Button>
         )}
       </div>
+    );
+  }
 
-      {quizzesQuery.data && quizzesQuery.data.meta.totalPages > 1 && (
-        <div className="flex items-center justify-between gap-3" aria-label="Quizzes pagination">
-          <Button variant="outline" className="min-h-11 rounded-xl border-line bg-panel text-ink hover:bg-line" disabled={page <= 1} onClick={() => setPage((v) => v - 1)}><ChevronLeft className="size-4" />Previous</Button>
-          <span className="text-xs font-medium text-sub" style={{ fontFamily: "JetBrains Mono, monospace" }}>Page {quizzesQuery.data.meta.page} of {quizzesQuery.data.meta.totalPages}</span>
-          <Button variant="outline" className="min-h-11 rounded-xl border-line bg-panel text-ink hover:bg-line" disabled={page >= quizzesQuery.data.meta.totalPages} onClick={() => setPage((v) => v + 1)}>Next<ChevronRight className="size-4" /></Button>
+  return (
+    <div className="min-w-0 space-y-6 text-ink">
+      <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          <h1 className="text-3xl font-semibold tracking-tight" style={SERIF}>
+            Quizzes
+          </h1>
+          <p className="mt-2 text-base text-sub">
+            Create, manage and preview your assessments.
+          </p>
         </div>
-      )}
+        <Button
+          className="min-h-11 shrink-0 rounded-xl bg-brand px-5 text-base text-white hover:bg-brand-hover sm:text-sm"
+          onClick={() => setEditorOpen(true)}
+        >
+          <Plus className="size-4" />
+          New quiz
+        </Button>
+      </header>
 
+      <Tabs
+        value={filterTab}
+        onValueChange={(value) => {
+          setFilterTab(value as FilterTab);
+          setPage(1);
+        }}
+        className="gap-4"
+      >
+        <div className="space-y-4 rounded-2xl border border-line bg-panel p-4">
+          <TabsList
+            className="grid h-auto! min-h-11 w-full grid-cols-4 bg-canvas p-1 sm:w-auto sm:min-w-80"
+            aria-label="Quiz filters"
+          >
+            {(
+              [
+                ["all", "All"],
+                ["topic", "Topic"],
+                ["course", "Course"],
+                ["draft", "Drafts"],
+              ] as const
+            ).map(([value, label]) => (
+              <TabsTrigger
+                key={value}
+                value={value}
+                className="min-h-11 px-2 text-sm data-active:bg-panel data-active:text-ink"
+              >
+                {label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <form
+              className="flex min-w-0 flex-1 gap-2"
+              role="search"
+              onSubmit={(event) => {
+                event.preventDefault();
+                setSearch(searchInput.trim());
+                setPage(1);
+              }}
+            >
+              <div className="relative min-w-0 flex-1">
+                <Search
+                  aria-hidden
+                  className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-sub"
+                />
+                <Input
+                  aria-label="Search quizzes"
+                  value={searchInput}
+                  onChange={(event) => setSearchInput(event.target.value)}
+                  maxLength={200}
+                  type="search"
+                  placeholder="Search quizzes"
+                  className="min-h-11 rounded-xl border-line bg-canvas pl-10 text-base sm:text-sm"
+                />
+              </div>
+              <Button
+                type="submit"
+                variant="outline"
+                className="min-h-11 rounded-xl border-line bg-panel"
+              >
+                Search
+              </Button>
+            </form>
+            <Select
+              value={filterCourse}
+              onValueChange={(value) => {
+                setFilterCourse(value);
+                setPage(1);
+              }}
+            >
+              <SelectTrigger
+                className="h-11! w-full min-w-0 rounded-xl border-line bg-canvas text-base sm:w-56 sm:text-sm"
+                aria-label="Filter by course"
+              >
+                <SelectValue placeholder="All courses" />
+              </SelectTrigger>
+              <SelectContent className="border-line bg-panel text-ink">
+                <SelectItem value={ALL} className="min-h-11">
+                  All courses
+                </SelectItem>
+                {courses.map((course) => (
+                  <SelectItem
+                    key={course.id}
+                    value={String(course.id)}
+                    className="min-h-11"
+                  >
+                    {course.code}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {filtersActive && (
+              <Button
+                variant="ghost"
+                className="min-h-11 rounded-xl text-sub"
+                onClick={clearFilters}
+              >
+                <X className="size-4" />
+                Clear
+              </Button>
+            )}
+          </div>
+          {subjectsError && (
+            <div
+              className="flex flex-wrap items-center gap-2 text-base text-sub"
+              role="alert"
+            >
+              Course filters could not be loaded.
+              <Button
+                variant="ghost"
+                className="min-h-11"
+                onClick={() => void refetchSubjects()}
+              >
+                Retry courses
+              </Button>
+            </div>
+          )}
+        </div>
+        <TabsContent value={filterTab} className="min-w-0 space-y-3">
+          <p className="text-sm text-sub" role="status" aria-live="polite">
+            {quizzesQuery.isPending
+              ? "Loading quizzes…"
+              : quizzesQuery.isError
+                ? "Quizzes unavailable"
+                : `${total} ${total === 1 ? "quiz" : "quizzes"}${filtersActive ? " found" : ""}`}
+          </p>
+          {quizzesQuery.isPending ? (
+            <div className="space-y-3" aria-hidden>
+              <Skeleton className="h-36 w-full rounded-2xl" />
+              <Skeleton className="h-36 w-full rounded-2xl" />
+              <Skeleton className="h-36 w-full rounded-2xl" />
+            </div>
+          ) : quizzesQuery.isError ? (
+            <div
+              role="alert"
+              className="rounded-2xl border border-ruby/30 bg-panel p-6 text-center"
+            >
+              <p className="text-base font-medium">Could not load quizzes</p>
+              <p className="mt-2 text-base text-sub">{quizzesQuery.error.message}</p>
+              <Button
+                variant="outline"
+                className="mt-4 min-h-11 rounded-xl"
+                onClick={() => void quizzesQuery.refetch()}
+              >
+                Try again
+              </Button>
+            </div>
+          ) : quizzes.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-line bg-panel px-5 py-12 text-center">
+              <div className="mx-auto grid size-12 place-items-center rounded-xl bg-canvas">
+                <SearchX className="size-6 text-sub" />
+              </div>
+              <h2 className="mt-4 text-xl font-semibold" style={SERIF}>
+                {filtersActive ? "No matching quizzes" : "Your first quiz starts here"}
+              </h2>
+              <p className="mx-auto mt-2 max-w-sm text-base text-sub">
+                {filtersActive
+                  ? "Try another search or clear your filters."
+                  : "Choose a course and topic, then add your questions in the editor."}
+              </p>
+              <Button
+                className="mt-5 min-h-11 rounded-xl"
+                variant={filtersActive ? "outline" : "default"}
+                onClick={filtersActive ? clearFilters : () => setEditorOpen(true)}
+              >
+                {filtersActive ? (
+                  "Clear filters"
+                ) : (
+                  <>
+                    <Plus className="size-4" />
+                    New quiz
+                  </>
+                )}
+              </Button>
+            </div>
+          ) : (
+            <>
+              <div className="grid gap-3 lg:hidden">
+                {quizzes.map((quiz) => (
+                  <article
+                    key={quiz.id}
+                    className="min-w-0 rounded-2xl border border-line bg-panel p-4"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <h2
+                        className="min-w-0 break-words text-lg font-semibold leading-snug"
+                        style={SERIF}
+                      >
+                        {quiz.title}
+                      </h2>
+                      <QuizStatus quiz={quiz} />
+                    </div>
+                    <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-base text-sub">
+                      <span className="inline-flex items-center gap-1.5">
+                        <Layers className="size-4" />
+                        {TYPE_LABEL[quiz.quizType]}
+                      </span>
+                      <span aria-hidden>·</span>
+                      <span>{quiz.courseCode ?? quiz.subjectName ?? "Unassigned"}</span>
+                    </p>
+                    <p className="mt-1 text-sm text-sub">
+                      {quiz.questionCount} questions
+                      {quiz.weekStart ? ` · Week of ${quiz.weekStart}` : ""}
+                    </p>
+                    <div className="mt-4 border-t border-line pt-3">{actions(quiz)}</div>
+                  </article>
+                ))}
+              </div>
+              <div className="hidden overflow-hidden rounded-2xl border border-line bg-panel lg:block">
+                <Table aria-label="Quizzes">
+                  <TableHeader>
+                    <TableRow className="border-line bg-canvas/50">
+                      <TableHead className="h-12 pl-5 text-sub">Quiz</TableHead>
+                      <TableHead className="text-sub">Course / subject</TableHead>
+                      <TableHead className="text-sub">Status</TableHead>
+                      <TableHead className="pr-5 text-right text-sub">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {quizzes.map((quiz) => (
+                      <TableRow key={quiz.id} className="border-line hover:bg-canvas/40">
+                        <TableCell className="max-w-sm py-4 pl-5">
+                          <p className="whitespace-normal break-words text-base font-semibold">
+                            {quiz.title}
+                          </p>
+                          <p className="mt-1 text-sm text-sub">
+                            {TYPE_LABEL[quiz.quizType]} · {quiz.questionCount} questions
+                          </p>
+                        </TableCell>
+                        <TableCell className="text-sub">
+                          <p>{quiz.courseCode ?? quiz.subjectName ?? "Unassigned"}</p>
+                          {quiz.weekStart && (
+                            <p className="mt-1 text-sm">Week of {quiz.weekStart}</p>
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          <QuizStatus quiz={quiz} />
+                        </TableCell>
+                        <TableCell className="pr-5">
+                          <div className="flex justify-end">{actions(quiz)}</div>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            </>
+          )}
+          {quizzesQuery.data && quizzesQuery.data.meta.totalPages > 1 && (
+            <nav
+              className="flex items-center justify-between gap-2 pt-2"
+              aria-label="Quizzes pagination"
+            >
+              <Button
+                variant="outline"
+                className="min-h-11 rounded-xl px-3"
+                aria-label="Previous page"
+                disabled={page <= 1 || quizzesQuery.isFetching}
+                onClick={() => setPage((current) => current - 1)}
+              >
+                <ChevronLeft className="size-4" />
+                <span className="hidden sm:inline">Previous</span>
+              </Button>
+              <span className="text-sm tabular-nums text-sub">
+                Page {quizzesQuery.data.meta.page} of {quizzesQuery.data.meta.totalPages}
+              </span>
+              <Button
+                variant="outline"
+                className="min-h-11 rounded-xl px-3"
+                aria-label="Next page"
+                disabled={
+                  page >= quizzesQuery.data.meta.totalPages || quizzesQuery.isFetching
+                }
+                onClick={() => setPage((current) => current + 1)}
+              >
+                <span className="hidden sm:inline">Next</span>
+                <ChevronRight className="size-4" />
+              </Button>
+            </nav>
+          )}
+        </TabsContent>
+      </Tabs>
       <NewQuizDialog open={editorOpen} onOpenChange={setEditorOpen} basePath={basePath} />
-      {isAdmin ? (
+      {isAdmin && (
         <DeleteQuizDialog
           quiz={deleting}
-          onOpenChange={(o) => !o && setDeleting(null)}
-          onDeleted={() => setDeleting(null)}
+          onOpenChange={(open) => !open && setDeleting(null)}
+          onCompleted={(archived) => {
+            if (!archived && page > 1 && quizzes.length <= 1) setPage(page - 1);
+          }}
         />
-      ) : null}
+      )}
     </div>
   );
 }

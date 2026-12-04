@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { WeeklyCourseBanner } from "@/components/student/weekly-course-banner";
 import { useQuery } from "@tanstack/react-query";
 
 import { useAuth } from "@/components/auth/auth-provider";
@@ -551,6 +552,7 @@ export default function DashboardPage() {
   return (
     <div className="mx-auto w-full max-w-4xl space-y-6">
       {greeter}
+      <WeeklyCourseBanner />
 
       {meQuery.isPending ? (
         <div className="space-y-3" aria-label="Loading dashboard" aria-busy="true">

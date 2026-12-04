@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import type { AuthContext } from "@/lib/auth/guard";
@@ -8,6 +9,7 @@ import {
   questions,
   quizAttempts,
   quizQuestions,
+  weeklyQuizReleases,
   quizzes,
   roles,
   passages,
@@ -28,6 +30,11 @@ import { QuizAuthoringError, quizAuthoringErrorResponse } from "@/lib/api/quiz-a
 import { quizImageUrls } from "@/lib/db/quiz-image-urls";
 import { resolveQuizRichText } from "@/lib/quizzes/images";
 import { hasAttemptRemaining } from "@/lib/quizzes/attempt-limit";
+import {
+  questionsForAttempt,
+  sampleWeeklyQuestions,
+  sampleCumulativeQuestions,
+} from "@/lib/quizzes/attempt-selection";
 
 function normalize(text: string): string {
   return text.trim().toLowerCase();
@@ -160,8 +167,12 @@ async function autoSubmitStaleAttempt(
   userId: number,
   saved: (typeof quizAttempts.$inferSelect)["draftAnswers"] = [],
   deductWrong = false,
+  selectedQuestionIds?: number[] | null,
 ): Promise<boolean> {
-  const gradingQuestions = await quizGradingQuestions(db, quizId);
+  const gradingQuestions = questionsForAttempt(
+    await quizGradingQuestions(db, quizId),
+    selectedQuestionIds,
+  );
   const submitted = fromStoredAnswers(saved);
   const result = gradeWeightedAttempt(gradingQuestions, submitted, deductWrong);
   return db.transaction((tx) =>
@@ -217,6 +228,7 @@ export async function getQuizAttempt(
         opensAt: quizzes.opensAt,
         closesAt: quizzes.closesAt,
         questionCount: quizzes.questionCount,
+        automaticWeekly: quizzes.automaticWeekly,
         timeLimitMinutes: quizzes.timeLimitMinutes,
         timeLimitSeconds: quizzes.timeLimitSeconds,
         scheduleEnabled: quizzes.scheduleEnabled,
@@ -272,11 +284,17 @@ export async function getQuizAttempt(
         startedAt: quizAttempts.startedAt,
         submittedAt: quizAttempts.submittedAt,
         draftAnswers: quizAttempts.draftAnswers,
+        selectedQuestionIds: quizAttempts.selectedQuestionIds,
       })
       .from(quizAttempts)
       .where(and(eq(quizAttempts.quizId, quizId), eq(quizAttempts.userId, auth.userId)))
       .orderBy(asc(quizAttempts.id));
     let openAttempt = priorRows.find((attempt) => attempt.submittedAt === null) ?? null;
+    if (openAttempt && quiz.automaticWeekly && openAttempt.selectedQuestionIds == null)
+      throw new QuizAuthoringError(
+        409,
+        "This weekly attempt has no saved question selection. Contact an administrator.",
+      );
     let completedCount = priorRows.filter(
       (attempt) => attempt.submittedAt !== null,
     ).length;
@@ -313,6 +331,7 @@ export async function getQuizAttempt(
           auth.userId,
           openAttempt.draftAnswers,
           quiz.deductMarksForWrong,
+          openAttempt.selectedQuestionIds,
         );
         if (stale) {
           priorRows = await db
@@ -322,6 +341,7 @@ export async function getQuizAttempt(
               startedAt: quizAttempts.startedAt,
               submittedAt: quizAttempts.submittedAt,
               draftAnswers: quizAttempts.draftAnswers,
+              selectedQuestionIds: quizAttempts.selectedQuestionIds,
             })
             .from(quizAttempts)
             .where(
@@ -397,7 +417,55 @@ export async function getQuizAttempt(
               attemptNumber: quizAttempts.attemptNumber,
               startedAt: quizAttempts.startedAt,
             });
-          return started;
+          let selectedQuestionIds: number[] | null = null;
+          if (quiz.automaticWeekly) {
+            const pool = await tx
+              .select({
+                id: questions.id,
+                passageId: questions.passageId,
+                topicId: questions.topicId,
+              })
+              .from(quizQuestions)
+              .innerJoin(questions, eq(quizQuestions.questionId, questions.id))
+              .where(eq(quizQuestions.quizId, quizId))
+              .orderBy(asc(quizQuestions.sortOrder), asc(questions.id));
+            const [release] = await tx
+              .select({
+                currentWeekCount: weeklyQuizReleases.currentWeekCount,
+                selectionMetadata: weeklyQuizReleases.selectionMetadata,
+              })
+              .from(weeklyQuizReleases)
+              .where(eq(weeklyQuizReleases.quizId, quizId))
+              .limit(1);
+            const seed = `${auth.userId}:${started.id}:${randomUUID()}`;
+            const sampled =
+              release?.selectionMetadata?.policy === "cumulative-course-first"
+                ? sampleCumulativeQuestions(
+                    pool,
+                    quiz.questionCount,
+                    seed,
+                    release.selectionMetadata,
+                  )
+                : sampleWeeklyQuestions(
+                    pool,
+                    quiz.questionCount,
+                    seed,
+                    release?.currentWeekCount ?? 0,
+                  );
+            if (!sampled.length)
+              throw new QuizAuthoringError(
+                409,
+                "This weekly quiz has no available questions",
+              );
+            selectedQuestionIds = shuffleQuestionBlocks(sampled, started.id).map(
+              (question) => question.id,
+            );
+            await tx
+              .update(quizAttempts)
+              .set({ selectedQuestionIds })
+              .where(eq(quizAttempts.id, started.id));
+          }
+          return { ...started, selectedQuestionIds };
         });
 
     const attachedRows = await db
@@ -414,10 +482,17 @@ export async function getQuizAttempt(
       .innerJoin(questions, eq(quizQuestions.questionId, questions.id))
       .where(eq(quizQuestions.quizId, quizId))
       .orderBy(asc(quizQuestions.sortOrder), asc(questions.id));
+    if (quiz.automaticWeekly && attempt.selectedQuestionIds == null)
+      throw new QuizAuthoringError(
+        409,
+        "This weekly attempt has no saved question selection. Contact an administrator.",
+      );
     const questionRows =
-      (quiz.shuffleQuestions ?? quiz.allowMultipleAttempts)
-        ? shuffleQuestionBlocks(attachedRows, attempt.id)
-        : attachedRows;
+      attempt.selectedQuestionIds != null
+        ? questionsForAttempt(attachedRows, attempt.selectedQuestionIds)
+        : (quiz.shuffleQuestions ?? quiz.allowMultipleAttempts)
+          ? shuffleQuestionBlocks(attachedRows, attempt.id)
+          : attachedRows;
     const attachedIds = questionRows.map((question) => question.id);
     const optionRows =
       attachedIds.length > 0
@@ -585,6 +660,7 @@ export async function submitQuizAttempt(
         unpublishedAt: quizzes.unpublishedAt,
         maxAttempts: quizzes.maxAttempts,
         quizType: quizzes.quizType,
+        automaticWeekly: quizzes.automaticWeekly,
         weekStart: quizzes.weekStart,
         opensAt: quizzes.opensAt,
         closesAt: quizzes.closesAt,
@@ -644,6 +720,7 @@ export async function submitQuizAttempt(
         startedAt: quizAttempts.startedAt,
         submittedAt: quizAttempts.submittedAt,
         draftAnswers: quizAttempts.draftAnswers,
+        selectedQuestionIds: quizAttempts.selectedQuestionIds,
       })
       .from(quizAttempts)
       .where(and(eq(quizAttempts.quizId, quizId), eq(quizAttempts.userId, auth.userId)))
@@ -697,7 +774,7 @@ export async function submitQuizAttempt(
     // Expired attempts are auto-submitted (grade whatever answers were sent)
     // rather than dead-locking the user with a 409.
 
-    const attachedRows = await db
+    const poolRows = await db
       .select({
         id: questions.id,
         questionType: questions.questionType,
@@ -710,6 +787,12 @@ export async function submitQuizAttempt(
       .where(eq(quizQuestions.quizId, quizId))
       .orderBy(asc(questions.id));
 
+    if (quiz.automaticWeekly && openAttempt.selectedQuestionIds == null)
+      throw new QuizAuthoringError(
+        409,
+        "This weekly attempt has no saved question selection. Contact an administrator.",
+      );
+    const attachedRows = questionsForAttempt(poolRows, openAttempt.selectedQuestionIds);
     const attachedIds = attachedRows.map((row) => row.id);
 
     const optionRows =
@@ -761,7 +844,15 @@ export async function submitQuizAttempt(
     const attachedSet = new Set(attachedIds);
     const submittedAnswers: WeightedSubmittedAnswer[] = [];
     for (const answer of parsed.data.answers) {
-      if (!attachedSet.has(answer.questionId)) continue;
+      if (!attachedSet.has(answer.questionId)) {
+        if (openAttempt.selectedQuestionIds != null)
+          throw new QuizAuthoringError(
+            422,
+            "Answers must belong to the questions selected for this attempt",
+            [{ field: "answers", message: "Question was not selected for this attempt" }],
+          );
+        continue;
+      }
       const blankAnswers: Record<number, string> = {};
       if (answer.blankAnswers) {
         for (const [index, text] of Object.entries(answer.blankAnswers)) {
