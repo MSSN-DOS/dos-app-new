@@ -9,8 +9,5 @@ node_modules/
 .tmp/
 .vscode/
 config.bat
-<<<<<<< Updated upstream
-=======
 .env.*
 *.patch
->>>>>>> Stashed changes
