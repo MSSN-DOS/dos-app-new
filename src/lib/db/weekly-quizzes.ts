@@ -117,6 +117,7 @@ export async function readWeeklyReadiness(page = 1, pageSize = 10, now = new Dat
           eq(quizzes.courseId, course.id),
           eq(quizzes.quizType, "course"),
           eq(quizzes.weekStart, window.weekStart),
+            sql`(${quizzes.automaticWeekly} or (not ${quizzes.isTest} and not ${quizzes.excludedFromScoring}))`,
         ),
       )
       .orderBy(asc(quizzes.id));
@@ -181,6 +182,8 @@ export async function readWeeklyReadiness(page = 1, pageSize = 10, now = new Dat
             eq(quizzes.courseId, course.id),
             eq(quizzes.automaticWeekly, false),
             eq(quizzes.status, "published"),
+            eq(quizzes.isTest, false),
+            eq(quizzes.excludedFromScoring, false),
 
             lt(
               sql`coalesce(${quizzes.publishedAt}, ${quizzes.createdAt})`,
@@ -253,6 +256,7 @@ async function generateCourse(
             eq(quizzes.courseId, course.id),
             eq(quizzes.quizType, "course"),
             eq(quizzes.weekStart, window.weekStart),
+            sql`(${quizzes.automaticWeekly} or (not ${quizzes.isTest} and not ${quizzes.excludedFromScoring}))`,
           ),
         )
         .orderBy(asc(quizzes.id));
@@ -329,6 +333,8 @@ async function generateCourse(
             and(
               eq(quizzes.courseId, course.id),
               eq(quizzes.status, "published"),
+            eq(quizzes.isTest, false),
+            eq(quizzes.excludedFromScoring, false),
               eq(questions.status, "published"),
               eq(quizzes.automaticWeekly, false),
               lt(

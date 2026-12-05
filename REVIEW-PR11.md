@@ -1,56 +1,51 @@
-# PR #11 review and conflict resolution
+# PR #11 — Recoverable quiz removal and source reconciliation
 
-Review date: 2026-12-04. Repository: MSSN-DOS/dos-app-new.
-PR remains an inspection PR targeting `temp-branch`; it is not merged to production.
+Base: main. Head: ariori-dev-sync. Not merged or deployed.
 
-## Inputs
+## Result
 
-| Branch | Reviewed head |
-| --- | --- |
-| Ariori sync | `91dbdc26535bc935d228ee15572faf66519efa0e` |
-| Current main | `7e49b7134fec67765ec788c174f3bdd02e15284a` |
-| Inspection base | `f55f71a0fa3f398c123cb470749d648dcc9a7281` |
+| Action | Access | Official scores | Retained data |
+|---|---|---|---|
+| Archive | No new attempts | Preserved | All content and attempts |
+| Remove test/invalid | Removed from active list; no new attempts | Original quiz excluded; affected weeks recalculated | All content, attempts, answers, best scores and frozen copies |
+| Restore | Unpublished until separately republished | Released eligibility restored; test quizzes stay excluded | Original records and full audit |
+| Create as test | Author preview only | Always excluded | Normal authoring content |
 
-## Findings and resolution
+The Admin UI previews affected students/attempts/released results. All actions
+require the exact title, a reason and the current revision. Removed quizzes have
+a dedicated list filter and restore action. There is no permanent quiz deletion.
 
-| Priority | Finding | Resolution |
-| --- | --- | --- |
-| High | The sync deletion route removes recorded attempts, answers and best scores. Its title/attempt checks happen before the deletion transaction. This replaces the current archive protection. | Retained current main's transactional, locked deletion flow: attempted quizzes return `QUIZ_HAS_ATTEMPTS` and can be archived; published quizzes without attempts require title confirmation. No destructive override added. |
-| High | The sync branch's migration journal stops at 0014, despite an additional competing 0015 session migration. It also predates weekly-release metadata. | Retained main's committed baseline migration 0015, weekly migration 0016 and selection metadata migration 0017, with their existing snapshots/journal. Removed the competing unregistered 0015. No generated SQL was hand-edited and no migration was run. |
-| High | Older authoring, navigation and validation conflict with the shipped Structure workspace, three-type editor, nested formulas, function-based bulk input, cumulative weekend service and page guides. | Retained the current main implementation and its tests. Did not resurrect standalone Question Bank pages, fixed-50 teacher authoring, old formula palettes or the eager weekly scheduler. |
-| Medium | Ten duplicate React authentication files were placed under `drizzle/auth/`. An old publishing helper remained outside the current implementation. | Removed these stale, misplaced copies; the live auth and publish components remain in their existing source locations. |
-| Medium | Conflict markers and CRLF/LF churn obscure the functional diff. PR #11 conflicts with both current main and the inspection base. | Resolved 87 file conflicts against main and 95 against the inspection base. Reused main's source files instead of accepting stale or formatting-only variants. Preserved all three branch histories without a force push. |
-| High | A fresh dependency audit reports DOMPurify `<3.5.0` via jsPDF under GHSA-hrxw-jjj6-2g2j. | Pinned the affected dependency to 3.5.0 with the existing pnpm override pattern and regenerated the lockfile. Kept the audit gate enabled. |
+## CGPA and snapshot protection
 
-Advisory reference: https://github.com/advisories/GHSA-hrxw-jjj6-2g2j
+Only eligible released Course Quiz results feed official aggregates. Topic/test/
+removed results do not. Removal/restoration and recomputation are atomic; a final
+removed result clears the stale weekly aggregate. Source removal never rewrites
+independent generated questions, attempts or their frozen selected IDs.
 
-## Preserved behaviour
+## Security reconciliation
 
-- Eligible students start weekend Course Quizzes on Saturday/Sunday in Africa/Lagos.
-- One shared course/week pool; independent saved per-attempt selections, not per-student quiz copies.
-- Published manual Course questions have priority, with minimum eligible topic coverage.
-- Only released Course Quiz results feed CGPA/Post-UTME; Topic Quiz scores do not.
-- Existing attempt limits, exact gap grading, held-score visibility and archive safeguards remain.
-- Teacher/admin question creation remains Options, Fill in the gap and True/False, with flexible authored counts.
-- Structure consolidation, inline topic creation, nested maths, bulk functions and replayable page guides remain.
-- Guarded tooling, secret ignores and the ban on tracked editor-staging directories remain.
+Source head 01da0895cd420ff6e4c7ed2c513c648cba8c7d9c reintroduced obfuscated
+remote-payload download/execution code in editor/build configuration and init.
+Those files were inspected as text and never executed. The updated tree keeps
+reviewed main source plus the trusted c8fa9e9 security/dependency configuration,
+including DOMPurify 3.5.0. Injected .vscode/init files are removed; branch history
+is preserved without a force-push. No claim is made about who introduced the code.
 
-## Final scope
+## Verification
 
-All application source and migration blobs match reviewed main. The only new runtime
-input compared with main is the DOMPurify dependency patch; the other additions are
-this report and the scoped P28 plan/state files. The sync branch contributes no
-additional safe feature that is not already present in main. This reconciliation
-prepares the inspection PR; it does not introduce permanent deletion of student results.
+- 186 tests across 18 affected endpoint/service/component/scoring/PDF suites passed.
+- Typecheck and production build passed; lint: zero errors, one existing navigation warning.
+- Migration 0018 applied successfully to isolated localhost PostgreSQL.
+- Real-DB archive retained CGPA 3.50; removal recalculated 3.00; final removal cleared
+  the weekly row; restoration returned 3.50. Questions, answers, attempts and frozen
+  selections remained intact; durable lifecycle history was verified.
+- Browser visuals remain unverified: cloud browser could not connect to local preview.
 
-## Validation
+## Rollout / production cleanup
 
-180 focused tests in 17 suites and 33 security-guard regressions passed.
-TypeScript, the patched production build and the high/critical dependency audit
-passed. Repo lint has zero errors and one unchanged auth-navigation warning;
-11 moderate and 2 low dependency findings remain outside this patch. Direct
-DOMPurify reparse safety and PDF generation smoke checks passed.
-Validation details are recorded in STATE-P28.md. No production data was queried,
-changed or deleted. No production deployment or merge was performed. No additional
-browser walkthrough was required for unchanged application source; the dependency
-patch receives PDF/export checks and a production build.
+Migration 0018 is additive and must be applied before deploying the new application.
+It does not delete data or retroactively classify existing quizzes as tests.
+The connected project is labelled dos-site-dev; production identity confirmation
+is pending. No production quiz data has been inspected or changed. After identity
+is confirmed, review quiz metadata/content and usage, recoverably remove only
+candidates assessed above 90% confidence, and ask the user about uncertain cases.

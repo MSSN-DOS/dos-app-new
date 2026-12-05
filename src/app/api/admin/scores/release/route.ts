@@ -30,7 +30,7 @@ class NotFoundError extends Error {}
 class PendingGradingError extends Error {}
 
 async function releaseHeldAttempts(
-  db: ReturnType<typeof getDb>,
+  db: Pick<ReturnType<typeof getDb>, "select" | "update">,
   input: ReleaseInput,
 ): Promise<{ releasedCount: number; weeks: string[]; userIds: number[] }> {
   const heldRows = await db
@@ -46,7 +46,9 @@ async function releaseHeldAttempts(
       and(
         isNotNull(quizAttempts.submittedAt),
         isNull(quizAttempts.releasedAt),
-        "quizId" in input ? eq(quizAttempts.quizId, input.quizId) : eq(quizzes.weekStart, input.weekStart),
+        "quizId" in input
+          ? eq(quizAttempts.quizId, input.quizId)
+          : eq(quizzes.weekStart, input.weekStart),
       ),
     )
     .orderBy(asc(quizAttempts.id));
@@ -64,7 +66,9 @@ async function releaseHeldAttempts(
 
   return {
     releasedCount: attemptIds.length,
-    weeks: [...new Set(heldRows.flatMap((row) => row.weekStart ? [row.weekStart] : []))],
+    weeks: [
+      ...new Set(heldRows.flatMap((row) => (row.weekStart ? [row.weekStart] : []))),
+    ],
     userIds: [...new Set(heldRows.map((row) => row.userId))],
   };
 }
@@ -85,22 +89,39 @@ export async function POST(request: Request): Promise<NextResponse> {
     if (!parsed.success) return validationError(parsed.error);
 
     // Release first, then recompute every affected (user, week) pair synchronously.
-    const { releasedCount, weeks, userIds } = await releaseHeldAttempts(db, parsed.data);
+    const { releasedCount, recomputed } = await db.transaction(async (tx) => {
+      const { releasedCount, weeks, userIds } = await releaseHeldAttempts(
+        tx,
+        parsed.data,
+      );
 
-    const recomputed = [];
-    for (const weekStart of weeks.sort()) {
-      const result = await recomputeWeeklyScores(db, userIds, weekStart);
-      recomputed.push({ weekStart, ...result });
-    }
+      const recomputed = [];
+      for (const weekStart of weeks.sort()) {
+        const result = await recomputeWeeklyScores(tx, userIds, weekStart);
+        recomputed.push({ weekStart, ...result });
+      }
 
+      return { releasedCount, recomputed };
+    });
     return NextResponse.json({
       data: { releasedCount, recomputed },
     });
   } catch (error) {
-    if (error instanceof PendingGradingError) return NextResponse.json({ error: { code: "CONFLICT", message: "Finish teacher essay grading before releasing these results" } }, { status: 409 });
+    if (error instanceof PendingGradingError)
+      return NextResponse.json(
+        {
+          error: {
+            code: "CONFLICT",
+            message: "Finish teacher essay grading before releasing these results",
+          },
+        },
+        { status: 409 },
+      );
     if (error instanceof NotFoundError) {
       return NextResponse.json(
-        { error: { code: "NOT_FOUND", message: "No held attempts match this selection" } },
+        {
+          error: { code: "NOT_FOUND", message: "No held attempts match this selection" },
+        },
         { status: 404 },
       );
     }

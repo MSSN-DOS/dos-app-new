@@ -514,3 +514,31 @@ format, | separates answers for distinct gaps, not alternative correct answers;
 legacy tab rows preserve literal pipes. A batch is atomic and capped at 100
 questions. Preview is paginated. Help is collapsed by default with copyable AI
 instructions and a clipboard-denial fallback. No new dependencies or migrations.
+
+### Recoverable quiz removal (P29, 2026-12-05)
+
+Admin quiz removal is recoverable, including unattempted drafts. Permanent DELETE
+fails closed. The existing removal dialog provides an impact summary, exact-title
+confirmation, a required reason and a current-revision check for every action.
+
+- Archive unpublishes the original quiz, preserves score eligibility and allows
+  started attempts to finish.
+- Remove marks the quiz removed and excludes its original results from CGPA,
+  Post-UTME and leaderboard aggregates. It retains questions, images, attempts,
+  answers and best scores. It prevents new starts and edits until restored.
+- Restore clears removal and reinstates released-result eligibility, except for
+  explicitly marked test quizzes. Restored quizzes stay unpublished; publishing
+  is a separate decision.
+- New quizzes may be marked as tests at creation. Test quizzes remain author-only
+  previews, never count toward official scores and never supply future weekend pools.
+- Existing frozen Course/Weekend quiz copies, answers and selected IDs are never
+  changed by removing an original source. An invalid generated assessment must be
+  removed separately after reviewing its own score impact.
+
+Aggregate recomputation and lifecycle updates share one transaction. A week with
+no remaining eligible released Course Quiz results has its stale aggregate rows
+removed, rather than retaining an old grade or inventing a zero. Generation and
+removal share course locks; aggregate writes are serialized by week. Changes have
+durable actor/time/reason/before-after eligibility history on the quiz row.
+Migration 0018 adds only nullable removal metadata and default-false eligibility/test
+flags plus an empty JSON audit array; existing quizzes retain their prior scoring.

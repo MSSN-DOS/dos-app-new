@@ -1,4 +1,4 @@
-import { and, asc, eq, ilike, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, ilike, isNull, isNotNull, sql, type SQL } from "drizzle-orm";
 import type { AuthContext } from "@/lib/auth/guard";
 import { ownershipScope } from "@/lib/auth/ownership";
 import type { QuizListFilters } from "@/lib/validation/quizzes";
@@ -9,7 +9,8 @@ export function authoringQuizConditions(
   auth: AuthContext,
   filters: QuizListFilters,
 ): SQL[] {
-  const conditions: SQL[] = [];
+  const conditions: SQL[] = [filters.removed === "removed" && auth.roleName === "admin"
+    ? isNotNull(quizzes.removedAt) : isNull(quizzes.removedAt)];
   const owner = ownershipScope(auth);
   if (owner !== null) conditions.push(eq(quizzes.createdBy, owner));
   if (filters.type) conditions.push(eq(quizzes.quizType, filters.type));
@@ -41,6 +42,9 @@ export async function listAuthoringQuizzes(auth: AuthContext, filters: QuizListF
       instructions: quizzes.instructions,
       description: quizzes.description,
       status: quizzes.status,
+      removedAt: quizzes.removedAt,
+      isTest: quizzes.isTest,
+      excludedFromScoring: quizzes.excludedFromScoring,
       hasAttempts: sql<boolean>`(${quizzes.attemptsStarted} or exists (
         select 1 from ${quizAttempts} where ${quizAttempts.quizId} = ${quizzes.id}
       ))`,

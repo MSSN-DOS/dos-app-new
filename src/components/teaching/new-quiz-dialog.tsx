@@ -23,6 +23,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -156,6 +157,7 @@ export function NewQuizForm({
   } = useAuthoringSubjects();
 
   const [title, setTitle] = useState("");
+  const [isTest, setIsTest] = useState(false);
   const [quizType, setQuizType] = useState<QuizType>("topic");
   const [track, setTrack] = useState<Track>("course");
   const [courseId, setCourseId] = useState("");
@@ -234,6 +236,7 @@ export function NewQuizForm({
   });
 
   const createPayload = {
+    isTest,
     title: title.trim(),
     quizType,
     courseId: track === "course" && courseId !== "" ? Number(courseId) : null,
@@ -325,6 +328,10 @@ export function NewQuizForm({
           </div>
 
           <div>
+            <label className="mb-4 flex min-h-11 items-center gap-3 text-base">
+              <Checkbox checked={isTest} onCheckedChange={(checked) => setIsTest(checked === true)} className="size-5" />
+              Test quiz — exclude from official scores and weekend pools
+            </label>
             <GroupLabel>Quiz type</GroupLabel>
             <Segmented<QuizType>
               label="Quiz type"
