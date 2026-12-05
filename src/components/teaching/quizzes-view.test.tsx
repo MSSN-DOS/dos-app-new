@@ -62,7 +62,7 @@ describe("quiz management", () => {
     expect(mocks.push).toHaveBeenCalledWith("/admin/quizzes/11");
     expect(screen.getAllByRole("button", { name: "View 11" })).toHaveLength(2);
     fireEvent.click(
-      screen.getAllByRole("button", { name: "Delete Algebra practice" })[0],
+      screen.getAllByRole("button", { name: "Manage removal of Algebra practice" })[0],
     );
     expect(screen.getByRole("dialog")).toHaveTextContent("Delete Algebra practice");
   });

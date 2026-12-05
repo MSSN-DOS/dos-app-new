@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import {
-  Archive,
+  RotateCcw,
   ChevronLeft,
   ChevronRight,
   Pencil,
@@ -52,12 +52,14 @@ type QuizRow = {
   questionCount: number;
   status: "draft" | "published";
   hasAttempts: boolean;
+  removedAt?: string | null;
+  isTest?: boolean;
   courseCode: string | null;
   subjectName: string | null;
 };
 type PageMeta = { page: number; pageSize: number; total: number; totalPages: number };
 type PaginatedQuizzes = { data: QuizRow[]; meta: PageMeta };
-type FilterTab = "all" | "topic" | "course" | "draft";
+type FilterTab = "all" | "topic" | "course" | "draft" | "removed";
 const ALL = "__all__";
 const PAGE_SIZE = 10;
 const TYPE_LABEL = { topic: "Topic Quiz", course: "Course Quiz" } as const;
@@ -68,11 +70,15 @@ function QuizStatus({ quiz }: { quiz: QuizRow }) {
     <span
       className={`inline-flex shrink-0 rounded-full border px-2.5 py-1 text-xs font-medium ${quiz.status === "published" ? "border-brand/25 bg-brand/10 text-brand" : "border-line bg-canvas text-sub"}`}
     >
-      {quiz.status === "published"
-        ? "Published"
-        : quiz.hasAttempts
-          ? "Archived"
-          : "Draft"}
+      {quiz.removedAt
+        ? "Removed"
+        : quiz.isTest
+          ? "Test"
+          : quiz.status === "published"
+            ? "Published"
+            : quiz.hasAttempts
+              ? "Archived"
+              : "Draft"}
     </span>
   );
 }
@@ -102,6 +108,7 @@ export function QuizzesView({ basePath }: { basePath: string }) {
         pageSize: String(PAGE_SIZE),
       });
       if (filterTab === "topic" || filterTab === "course") params.set("type", filterTab);
+      if (filterTab === "removed") params.set("removed", "removed");
       if (filterTab === "draft") params.set("status", "draft");
       if (filterCourse !== ALL) params.set("courseId", filterCourse);
       if (search) params.set("search", search);
@@ -123,6 +130,13 @@ export function QuizzesView({ basePath }: { basePath: string }) {
     setPage(1);
   }
   function actions(quiz: QuizRow) {
+    if (quiz.removedAt)
+      return (
+        <Button variant="outline" className="min-h-11" onClick={() => setDeleting(quiz)}>
+          <RotateCcw className="size-4" />
+          Restore
+        </Button>
+      );
     return (
       <div className="flex flex-wrap items-center gap-1">
         <QuizPreviewAction id={quiz.id} />
@@ -135,18 +149,14 @@ export function QuizzesView({ basePath }: { basePath: string }) {
           <Pencil className="size-4" />
           Open
         </Button>
-        {isAdmin && (quiz.status === "published" || !quiz.hasAttempts) && (
+        {isAdmin && (
           <Button
             variant="ghost"
             className={`min-h-11 min-w-11 rounded-xl ${quiz.hasAttempts ? "text-sub" : "text-ruby hover:bg-ruby/10 hover:text-ruby"}`}
-            aria-label={`${quiz.hasAttempts ? "Archive" : "Delete"} ${quiz.title}`}
+            aria-label={`Manage removal of ${quiz.title}`}
             onClick={() => setDeleting(quiz)}
           >
-            {quiz.hasAttempts ? (
-              <Archive className="size-4" />
-            ) : (
-              <Trash2 className="size-4" />
-            )}
+            <Trash2 className="size-4" />
           </Button>
         )}
       </div>
@@ -183,7 +193,7 @@ export function QuizzesView({ basePath }: { basePath: string }) {
       >
         <div className="space-y-4 rounded-2xl border border-line bg-panel p-4">
           <TabsList
-            className="grid h-auto! min-h-11 w-full grid-cols-4 bg-canvas p-1 sm:w-auto sm:min-w-80"
+            className="flex h-auto! min-h-11 w-full flex-wrap bg-canvas p-1 sm:w-auto sm:min-w-80"
             aria-label="Quiz filters"
           >
             {(
@@ -192,6 +202,7 @@ export function QuizzesView({ basePath }: { basePath: string }) {
                 ["topic", "Topic"],
                 ["course", "Course"],
                 ["draft", "Drafts"],
+                ...(isAdmin ? [["removed", "Removed"] as const] : []),
               ] as const
             ).map(([value, label]) => (
               <TabsTrigger

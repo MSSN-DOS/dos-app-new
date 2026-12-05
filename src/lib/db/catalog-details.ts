@@ -96,6 +96,7 @@ export async function catalogDetails(
   const quizCondition = and(
     ...authoringQuizConditions(auth, {
       courseId,
+      removed: "active",
       search: "",
       type: kind === "course" ? "course" : "topic",
     }),

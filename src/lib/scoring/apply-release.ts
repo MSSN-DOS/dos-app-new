@@ -30,13 +30,19 @@ export interface RecomputeResult {
  * attempt time), so every eligible row is inherently in-scope for its owner.
  */
 export async function recomputeWeeklyScores(
-  db: Db,
+  db: Pick<Db, "select" | "insert" | "delete" | "execute">,
   userIds: number[],
   weekStart: string,
 ): Promise<RecomputeResult> {
   if (userIds.length === 0) {
     return { cgpaUsers: 0, postUtmeUsers: 0 };
   }
+
+  // Serialize all release/removal/restore recomputations for a week. Acquire
+  // before reading to avoid stale writes across concurrent admin requests.
+  await db.execute(
+    sql`select pg_advisory_xact_lock(hashtext('dos-score-week'), hashtext(${weekStart}))`,
+  );
 
   // Set of "<userId>:<quizId>" pairs where that user has a released attempt.
   const releasedRows = await db
@@ -52,6 +58,9 @@ export async function recomputeWeeklyScores(
       userId: bestScores.userId,
       quizId: bestScores.quizId,
       bestScore: bestScores.bestScore,
+      excludedFromScoring: quizzes.excludedFromScoring,
+      isTest: quizzes.isTest,
+      quizType: quizzes.quizType,
       courseId: quizzes.courseId,
       jambSubjectId: quizzes.jambSubjectId,
     })
@@ -61,14 +70,49 @@ export async function recomputeWeeklyScores(
     .orderBy(asc(bestScores.quizId));
 
   const cgpaRows = bestRows
-    .filter((row) => row.courseId !== null && releasedKeys.has(`${row.userId}:${row.quizId}`))
+    .filter(
+      (row) =>
+        !row.excludedFromScoring &&
+        !row.isTest &&
+        row.quizType === "course" &&
+        row.courseId !== null &&
+        releasedKeys.has(`${row.userId}:${row.quizId}`),
+    )
     .map((row) => ({ userId: row.userId, bestScore: row.bestScore }));
   const postUtmeRows = bestRows
-    .filter((row) => row.jambSubjectId !== null && releasedKeys.has(`${row.userId}:${row.quizId}`))
+    .filter(
+      (row) =>
+        !row.excludedFromScoring &&
+        !row.isTest &&
+        row.quizType === "course" &&
+        row.jambSubjectId !== null &&
+        releasedKeys.has(`${row.userId}:${row.quizId}`),
+    )
     .map((row) => ({ userId: row.userId, bestScore: row.bestScore }));
 
   const cgpaValues = computeCgpa(cgpaRows);
   const postUtmeValues = computePostUtme(postUtmeRows);
+
+  const missingCgpa = userIds.filter((id) => !cgpaValues.has(id));
+  const missingPostUtme = userIds.filter((id) => !postUtmeValues.has(id));
+  if (missingCgpa.length)
+    await db
+      .delete(cgpaRecords)
+      .where(
+        and(
+          eq(cgpaRecords.weekStart, weekStart),
+          inArray(cgpaRecords.userId, missingCgpa),
+        ),
+      );
+  if (missingPostUtme.length)
+    await db
+      .delete(postUtmeScores)
+      .where(
+        and(
+          eq(postUtmeScores.weekStart, weekStart),
+          inArray(postUtmeScores.userId, missingPostUtme),
+        ),
+      );
 
   if (cgpaValues.size > 0) {
     await db

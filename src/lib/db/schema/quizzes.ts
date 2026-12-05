@@ -32,6 +32,23 @@ export const quizzes = pgTable(
   {
     id: serial("id").primaryKey(),
     title: varchar("title", { length: 200 }).notNull(),
+    removedAt: timestamp("removed_at", { mode: "date" }),
+    removalReason: text("removal_reason"),
+    excludedFromScoring: boolean("excluded_from_scoring").notNull().default(false),
+    isTest: boolean("is_test").notNull().default(false),
+    lifecycleAudit: jsonb("lifecycle_audit")
+      .$type<
+        {
+          action: "archive" | "remove" | "restore";
+          actorId: number;
+          reason: string;
+          at: string;
+          excludedBefore: boolean;
+          excludedAfter: boolean;
+        }[]
+      >()
+      .notNull()
+      .default([]),
     automaticWeekly: boolean("automatic_weekly").notNull().default(false),
     publishedAt: timestamp("published_at", { mode: "date" }),
     description: text("description"),

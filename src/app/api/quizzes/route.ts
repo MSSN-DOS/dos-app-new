@@ -41,7 +41,7 @@ export async function GET(request: Request) {
         })
         .from(quizzes)
         .leftJoin(jambSubjects, eq(quizzes.jambSubjectId, jambSubjects.id))
-        .where(and(eq(quizzes.status, "published"), isNotNull(quizzes.jambSubjectId)))
+        .where(and(eq(quizzes.status, "published"), eq(quizzes.isTest, false), eq(quizzes.excludedFromScoring, false), isNotNull(quizzes.jambSubjectId)))
         .orderBy(asc(quizzes.id));
 
       return NextResponse.json({ data: rows });
@@ -121,7 +121,7 @@ export async function GET(request: Request) {
       .innerJoin(courses, eq(quizzes.courseId, courses.id))
       .where(
         and(
-          eq(quizzes.status, "published"),
+          eq(quizzes.status, "published"), eq(quizzes.isTest, false), eq(quizzes.excludedFromScoring, false),
           eq(courses.semester, activeSemester),
           eq(courses.levelId, profile.levelId),
           or(...accessConds)

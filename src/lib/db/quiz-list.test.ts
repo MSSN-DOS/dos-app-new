@@ -28,7 +28,7 @@ describe("quiz list filters", () => {
         { userId: 1, roleId: 1, roleName: "admin" },
         quizListFiltersSchema.parse({}),
       ),
-    ).toEqual([]);
+    ).toHaveLength(1);
   });
   it("rejects invalid filters and oversized searches", () => {
     for (const input of [
