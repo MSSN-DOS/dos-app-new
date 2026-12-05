@@ -39,6 +39,7 @@ export async function ownedQuiz(
 ): Promise<QuizRow> {
   const [quiz] = await db.select().from(quizzes).where(eq(quizzes.id, id)).limit(1);
   if (!quiz) throw new QuizAuthoringError(404, "Quiz not found");
+  if (quiz.removedAt) throw new QuizAuthoringError(409, "Restore this removed quiz before opening or editing it");
   if (!forbiddenUnlessOwned(auth, quiz.createdBy))
     throw new QuizAuthoringError(403, "You can only edit quizzes you created");
   return quiz;

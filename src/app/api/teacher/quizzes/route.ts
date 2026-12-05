@@ -76,6 +76,8 @@ export async function POST(request: Request): Promise<NextResponse> {
       .insert(quizzes)
       .values({
         title: input.title,
+        isTest: input.isTest,
+        excludedFromScoring: input.isTest,
         quizType: input.quizType,
         courseId: input.courseId ?? null,
         jambSubjectId: input.jambSubjectId ?? null,

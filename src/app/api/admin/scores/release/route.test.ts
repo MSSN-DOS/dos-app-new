@@ -14,6 +14,8 @@ import {
   stubInsert,
   stubSelect,
   stubUpdate,
+  stubDelete,
+  stubTransaction,
   type DbMock,
   type Row,
 } from "@/lib/testing/route-test";
@@ -24,6 +26,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   db = makeDbMock();
   getDb.mockReturnValue(db);
+  stubTransaction(db, db);
+  stubDelete(db, null);
 });
 
 describe("POST /api/admin/scores/release", () => {
@@ -71,9 +75,9 @@ describe("POST /api/admin/scores/release", () => {
       ],
       // Best scores in the week: course quiz + JAMB quiz for each user
       [
-        { userId: 7, quizId: 10, bestScore: "80", courseId: 5, jambSubjectId: null },
-        { userId: 7, quizId: 11, bestScore: "90", courseId: null, jambSubjectId: 3 },
-        { userId: 9, quizId: 10, bestScore: "60", courseId: 5, jambSubjectId: null },
+        { userId: 7, quizId: 10, quizType: "course", bestScore: "80", courseId: 5, jambSubjectId: null },
+        { userId: 7, quizId: 11, quizType: "course", bestScore: "90", courseId: null, jambSubjectId: 3 },
+        { userId: 9, quizId: 10, quizType: "course", bestScore: "60", courseId: 5, jambSubjectId: null },
       ],
     ]);
     stubUpdate(db, { id: 1 });
@@ -98,7 +102,7 @@ describe("POST /api/admin/scores/release", () => {
     stubSelect(db, [
       [{ id: 1, userId: 7, weekStart: "2026-08-17" }],
       [{ userId: 7, quizId: 99 }], // released key points at another quiz
-      [{ userId: 7, quizId: 10, bestScore: "80", courseId: 5, jambSubjectId: null }],
+      [{ userId: 7, quizId: 10, quizType: "course", bestScore: "80", courseId: 5, jambSubjectId: null }],
     ]);
     stubUpdate(db, { id: 1 });
     stubInsert(db, []);

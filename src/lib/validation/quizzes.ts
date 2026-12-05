@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 export const quizListFiltersSchema = z.object({
+  removed: z.enum(["active", "removed"]).default("active"),
   search: z.string().trim().max(200).default(""),
   type: z.enum(["topic", "course"]).optional(),
   status: z.enum(["draft", "published"]).optional(),
@@ -12,6 +13,7 @@ const nullableInt = z.union([z.coerce.number().int().min(1), z.null()]);
 
 export const quizCreateSchema = z
   .object({
+    isTest: z.boolean().default(false),
     title: z.string().trim().min(1).max(200),
     quizType: z.enum(["topic", "course"]),
     courseId: nullableInt.optional(),

@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
-  Archive,
   ArrowLeft,
   CheckCircle2,
   Eye,
@@ -439,12 +438,12 @@ export function QuizBuilderEditor({
                 </span>
               </Button>
             )}
-            {isAdmin && (published || !hasAttempts) && (
+            {isAdmin && (
               <Button
                 type="button"
                 variant="outline"
                 className={`min-h-11 min-w-11 text-base ${hasAttempts ? "" : "text-ruby hover:text-ruby"}`}
-                aria-label={hasAttempts ? "Archive quiz" : "Delete quiz"}
+                aria-label="Manage quiz removal"
                 disabled={
                   saveMutation.isPending ||
                   lifecycle.isPending ||
@@ -452,13 +451,9 @@ export function QuizBuilderEditor({
                 }
                 onClick={() => setDeleteOpen(true)}
               >
-                {hasAttempts ? (
-                  <Archive className="size-5" />
-                ) : (
-                  <Trash2 className="size-5" />
-                )}
+                <Trash2 className="size-5" />
                 <span className="sr-only lg:not-sr-only">
-                  {hasAttempts ? "Archive" : "Delete"}
+                  Remove
                 </span>
               </Button>
             )}

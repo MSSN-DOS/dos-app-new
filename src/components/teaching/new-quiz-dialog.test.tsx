@@ -54,6 +54,7 @@ function mount() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   HTMLElement.prototype.scrollIntoView = vi.fn();
   mocks.subjects.mockReturnValue({
     courses: [{ id: 10, code: "MAT 101", title: "General Mathematics" }],
@@ -125,6 +126,7 @@ describe("new quiz setup", () => {
     );
     expect(createCall).toBeDefined();
     expect(JSON.parse(createCall?.[1]?.body as string)).toEqual({
+      isTest: false,
       title: "MAT 101 · Week 4",
       quizType: "course",
       courseId: 10,

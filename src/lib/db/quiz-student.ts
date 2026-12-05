@@ -24,7 +24,7 @@ import { questionsForAttempt } from "@/lib/quizzes/attempt-selection";
 async function accessibleQuiz(id: number, auth: AuthContext) {
   const db = getDb();
   const [quiz] = await db.select().from(quizzes).where(eq(quizzes.id, id)).limit(1);
-  if (!quiz) throw new QuizAuthoringError(404, "Quiz not found");
+  if (!quiz || quiz.isTest) throw new QuizAuthoringError(404, "Quiz not found");
   if (quiz.status !== "published") {
     const [open] = quiz.unpublishedAt
       ? await db
@@ -260,7 +260,7 @@ export async function quizAttemptReview(
   )
     throw new QuizAuthoringError(404, "Submitted attempt not found");
   const [quiz] = await db.select().from(quizzes).where(eq(quizzes.id, quizId)).limit(1);
-  if (!quiz) throw new QuizAuthoringError(404, "Quiz not found");
+  if (!quiz || quiz.isTest) throw new QuizAuthoringError(404, "Quiz not found");
   if (quiz.automaticWeekly && attempt.selectedQuestionIds == null)
     throw new QuizAuthoringError(
       409,

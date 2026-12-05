@@ -1,4 +1,4 @@
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, and, isNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 
@@ -74,6 +74,7 @@ export async function GET(
         allowMultipleAttempts: quizzes.allowMultipleAttempts,
         loseFocusPolicy: quizzes.loseFocusPolicy,
         status: quizzes.status,
+        removedAt: quizzes.removedAt,
         courseCode: courses.code,
         subjectName: jambSubjects.name,
         createdBy: quizzes.createdBy,
@@ -134,6 +135,7 @@ export async function PATCH(
         id: quizzes.id,
         quizType: quizzes.quizType,
         status: quizzes.status,
+        removedAt: quizzes.removedAt,
         automaticWeekly: quizzes.automaticWeekly,
         createdBy: quizzes.createdBy,
       })
@@ -147,7 +149,7 @@ export async function PATCH(
       );
     }
 
-    if (existing.automaticWeekly || existing.status === "published" || (await quizHasAttempts(db, existing))) {
+    if (existing.removedAt || existing.automaticWeekly || existing.status === "published" || (await quizHasAttempts(db, existing))) {
       return NextResponse.json(
         {
           error: {
@@ -196,9 +198,10 @@ export async function PATCH(
         loseFocusPolicy: input.loseFocusPolicy,
         ...(input.weekStart !== undefined ? { weekStart: input.weekStart } : {}),
       })
-      .where(eq(quizzes.id, id))
+      .where(and(eq(quizzes.id, id), isNull(quizzes.removedAt)))
       .returning();
 
+    if (!row) return NextResponse.json({ error: { code: "CONFLICT", message: "This quiz was removed. Reload before editing." } }, { status: 409 });
     return NextResponse.json(row);
   } catch (err) {
     if (err instanceof ZodError) return validationError(err);

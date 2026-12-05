@@ -221,6 +221,7 @@ export async function getQuizAttempt(
         passMark: quizzes.passMark,
         instructions: quizzes.instructions,
         status: quizzes.status,
+        isTest: quizzes.isTest,
         unpublishedAt: quizzes.unpublishedAt,
         maxAttempts: quizzes.maxAttempts,
         quizType: quizzes.quizType,
@@ -246,7 +247,7 @@ export async function getQuizAttempt(
       .from(quizzes)
       .where(eq(quizzes.id, quizId))
       .limit(1);
-    if (!quiz || (quiz.status !== "published" && !quiz.unpublishedAt)) {
+    if (!quiz || quiz.isTest || (quiz.status !== "published" && !quiz.unpublishedAt)) {
       return NextResponse.json(
         { error: { code: "NOT_FOUND", message: "Quiz not found" } },
         { status: 404 },
@@ -394,7 +395,7 @@ export async function getQuizAttempt(
           const [locked] = await tx
             .update(quizzes)
             .set({ attemptsStarted: true })
-            .where(and(eq(quizzes.id, quizId), eq(quizzes.status, "published")))
+            .where(and(eq(quizzes.id, quizId), eq(quizzes.status, "published"), eq(quizzes.isTest, false), eq(quizzes.excludedFromScoring, false)))
             .returning({ id: quizzes.id });
           if (!locked)
             throw new QuizAuthoringError(
@@ -656,6 +657,7 @@ export async function submitQuizAttempt(
       .select({
         id: quizzes.id,
         status: quizzes.status,
+        isTest: quizzes.isTest,
         allowMultipleAttempts: quizzes.allowMultipleAttempts,
         unpublishedAt: quizzes.unpublishedAt,
         maxAttempts: quizzes.maxAttempts,
@@ -679,7 +681,7 @@ export async function submitQuizAttempt(
       .from(quizzes)
       .where(eq(quizzes.id, quizId))
       .limit(1);
-    if (!quiz || (quiz.status !== "published" && !quiz.unpublishedAt)) {
+    if (!quiz || quiz.isTest || (quiz.status !== "published" && !quiz.unpublishedAt)) {
       return NextResponse.json(
         { error: { code: "NOT_FOUND", message: "Quiz not found" } },
         { status: 404 },
