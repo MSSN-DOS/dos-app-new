@@ -25,3 +25,7 @@ loaders in editor/build configuration, .vscode and init. None were executed.
 The merge preserves that head's ancestry while retaining reviewed main application
 and trusted c8fa9e9 dependency/security configuration, removing all injected files.
 DOMPurify 3.5.0 pin from the existing PR is retained.
+
+CI dependency-audit follow-up: pin cross-spawn 7.1.1 for GHSA-w3gc-668g-rf8f.
+High/critical audit now passes (11 moderate and 2 low advisories remain).
+The security guard regression suite also passed all 33 cases.

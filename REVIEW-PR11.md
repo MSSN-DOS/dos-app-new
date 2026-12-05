@@ -49,3 +49,7 @@ The connected project is labelled dos-site-dev; production identity confirmation
 is pending. No production quiz data has been inspected or changed. After identity
 is confirmed, review quiz metadata/content and usage, recoverably remove only
 candidates assessed above 90% confidence, and ask the user about uncertain cases.
+
+CI dependency-audit follow-up: pin cross-spawn 7.1.1 for GHSA-w3gc-668g-rf8f.
+High/critical audit now passes (11 moderate and 2 low advisories remain).
+The security guard regression suite also passed all 33 cases.
