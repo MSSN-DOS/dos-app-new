@@ -499,3 +499,18 @@ topics and course-only quizzes independently; topic details show only that topic
 quizzes, using the existing preview action. Related lists and tree branches use
 bounded database queries.
 
+
+### Bulk function formatting (P25, 2026-11-29)
+
+The approved bulk formatter accepts numbered blocks separated by blank lines,
+labelled options and one final Answer: line. Existing Tab/literal \\t rows remain
+supported. Creation controls expose Options, Fill in the gap and True/False only.
+An explicit $...$ span accepts bounded nested frac, pow, sqrt, root, int, diff,
+unit and standard trig/log functions, producing the existing editable LaTeX atom.
+Normal rich-editor paste, including option fields, uses the same converter.
+Notation is formatted, never evaluated; units are displayed, never converted.
+Gap answer strings remain plain text with existing exact-match grading. In block
+format, | separates answers for distinct gaps, not alternative correct answers;
+legacy tab rows preserve literal pipes. A batch is atomic and capped at 100
+questions. Preview is paginated. Help is collapsed by default with copyable AI
+instructions and a clipboard-denial fallback. No new dependencies or migrations.
