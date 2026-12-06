@@ -220,7 +220,12 @@ Work top to bottom. Don't check a later phase's box before every task above it i
   - Enforcement: all three window checks in `api/quizzes/[id]/attempt/route.ts` now pass the override (`:232` stale-attempt auto-submit, `:252` block starting an attempt, `:481` block submitting). The 409 message distinguishes an admin-set window from the default so students aren't told "Saturday-Sunday" when it isn't.
   - UI: `components/admin/quiz-availability-panel.tsx`, rendered from the shared `QuizBuilderView` **only** when `basePath.startsWith("/admin")` and the quiz is a Course Quiz — Teachers never see it. Two `datetime-local` inputs (opens/closes), Save + "Reset to default", all times shown and parsed in `Africa/Lagos` explicitly so a Nigerian admin isn't shown their device timezone instead of WAT. TanStack Query mutation + `apiFetch`; local edit state held separately so there's no effect-driven mirroring.
   - Tests: `lib/quizzes/window.test.ts` +8 cases (early open, default close retained, early close, extension past Monday, clearing, degenerate close≤open, topic-quiz immunity, `resolveCourseQuizWindow` defaults). Full suite 723 passed / 61 files.
-  - Spec gap: `.agents/design/screens-admin.md` has **no** `/admin/quizzes` entry — that screen reuses the teacher's `QuizBuilderView`. The panel follows the existing page's token vocabulary (`border-line`/`bg-panel`/`text-ink`/`bg-brand`) rather than inventing a new admin pattern. Worth a spec entry at the next design pass.
+  - Spec gap closed (2026-11-19): `.agents/design/screens-admin.md` now carries an
+    `/admin/quizzes` entry (list, create sheet, builder pointer) plus a shared-authoring
+    note covering `/admin/topics` and `/admin/questions`, which reuse the teacher views
+    for the same reason. The panel follows the existing page's token vocabulary
+    (`border-line`/`bg-panel`/`text-ink`/`bg-brand`) rather than inventing a new admin
+    pattern.
 
 ---
 
@@ -329,6 +334,65 @@ Scope decisions taken before any code:
     from schema/courses.ts and DESIGN.md. Quiz verification reads an existing
     eligible Board course; it does not invent a session or change that schema.
     TODO(needs-board-decision): reconcile academic-session schema separately.
+
+- [x] P12-10 — Mobile-first quiz list, builder and Add Question dialog
+  - Quizboot reference applied with DOS tokens: compact quiz rows, working search,
+    Course/Topic/Drafts filters and pagination, and responsive New Quiz creation.
+    Shared Zod filters and Drizzle list helpers preserve Teacher ownership and escape
+    literal search characters. Subject/topic loading and retry states remain usable.
+  - Questions/Settings/Results tabs preserve the draft payload. Questions includes
+    count/marks/exact-duration summaries and compact collapsible cards; Settings holds
+    details and grouped controls; Results reuses released-only performance and manual
+    essay grading. Sticky save actions stay above phone navigation.
+  - Reused the generated shadcn Switch with 44px clickable Labels. The shared five-type
+    chooser and bank picker use phone sheets and centered larger dialogs. Chooser
+    header stays fixed, choices scroll without clipped descriptions, and Essay retains
+    its manual-grading badge. Teacher header links are compact below 960px to fix
+    existing tablet overflow; accessible names and the current shell are retained.
+  - Native Edge verification: 32 list/create/chooser/settings checks at 320/390/768/1280px
+    in both actual themes passed, with screenshots inspected. No horizontal overflow,
+    dialogs inside the viewport, 44px targets, focus/Escape/restoration, all five types,
+    passage children, tab state, draft payloads, search/draft filters and held results
+    passed using synthetic intercepted APIs without database writes.
+  - `pnpm test --pool=threads --maxWorkers=4`: 100 files / 1,122 tests passed
+    (500.83s total; assertions 74.37s). Final typecheck and lint passed; lint retains
+    only the existing client-fetch navigation warning. No new dependencies or migration.
+  - Security prerequisite committed separately as 0627fb8: restored clean tooling
+    configs/secret ignores from bde784d and preserved detected auto-run artifacts in a
+    temporary quarantine directory. The repository/pre-commit guard passes.
+  - Create-flow pass (2026-11-19): `new-quiz-dialog.tsx` rebuilt in two numbered Quizboot
+    sections — brand header, "Quiz basics" (title + quiz type) and "Scope & schedule"
+    (Students/Aspirants, course or JAMB subject, topic, week), a live summary card and a
+    sticky Cancel / Create footer. Phone bottom sheet, centred dialog from md up.
+    Course Quiz is preselected with `weekStart` on the next Saturday; choosing Topic
+    forces course scope and clears any JAMB subject so Topic + Aspirant is unreachable.
+    Readiness reuses `quizCreateSchema` (the route's own schema); catalogue and topic
+    failures each have a Retry. New `lib/quizzes/saturday.ts` (`nextSaturday`,
+    `isSaturday`). `new-quiz-dialog.test.tsx` adds 5 interaction tests (defaults,
+    Topic/JAMB prevention, arrow-key radio navigation, create payload, catalogue retry).
+    Headless Chrome at 320/390/768/1280: no horizontal overflow, no targets under 44px,
+    sheet/dialog inside the viewport, sticky footer visible. Full suite 109 files /
+    1,191 tests, typecheck clean, repo lint clean apart from the existing
+    `client-fetch.ts` navigation warning. No new dependency, no migration.
+
+- [x] P12-11 — Complete Quizboot authoring features, authorized 2026-11-16
+  - Board confirmed Multi-answer and Numeric questions, autosave, editable header
+    title, per-question shuffle, limited attempts, science palettes, real result charts,
+    Print/PDF and Unpublish. This supersedes earlier reference exclusions.
+  - Shared schemas/data model first, then persistence/runtime/grading, UI and tests.
+    Detailed progress: QUIZ-UI-TODO.md. Scores remain held until Admin release.
+  - Board confirmed Unpublish: hide new access, allow started attempts to finish,
+    and permanently lock attempted content. Republish restores access. No quiz versions.
+  - Board confirmed exact-match gaps without alternatives, independent bank copies,
+    and Admin-only score release. Spec corrections preserve DOS tokens and accessibility.
+  - Completed shared active-field toolbar, inline gaps, science slots, released-data
+    charts, A4 pagination and direct PDF. Generated migrations 0013/0014 applied to dev.
+  - Verified: full suite 108 files / 1,186 tests; final focused grading/lifecycle,
+    science/autosave/export tests; lint (one existing navigation warning) and typecheck.
+    Real dev API/Storage checks passed, including exact-set/tolerance grading, limits,
+    Unpublish/Republish and cleanup. Browser verified New quiz creation, focused-option
+    toolbar, autosave, mouse/touch reorder, 320/390/768/1280px in both themes and an
+    actual four-page PDF download. PDF is rasterized; production was not modified.
 
 ## Phase 13 — Admin student lifecycle: deactivate and hard delete
 
