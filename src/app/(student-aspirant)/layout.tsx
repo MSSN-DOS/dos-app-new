@@ -13,114 +13,26 @@ import { OneTimeTour } from "@/components/tours/one-time-tour";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { cn } from "@/lib/utils";
 
-import type { DriveStep } from "driver.js";
-
-const STUDENT_DASH_STEPS: DriveStep[] = [
-  {
-    popover: {
-      title: "Welcome to your dashboard",
-      description:
-        "Your weekly practice and Course Quiz results in one place. This tour runs once — here are the important spots.",
-    },
-  },
-  {
-    element: "main h1",
-    popover: {
-      title: "Your home screen",
-      description:
-        "Your ID card and your latest Post-UTME / CGPA picture live here, with your next quiz window.",
-    },
-  },
-  {
-    popover: {
-      title: "This week",
-      description:
-        "Quizzes assigned to your faculty, level and the active semester appear under This week. Attempt them before the window closes.",
-    },
-  },
-  {
-    popover: {
-      title: "Scores are held",
-      description:
-        "Course Quiz scores are held until the Board releases them — check History to see released results and your CGPA movement.",
-    },
-  },
-];
-
-const STUDENT_HISTORY_STEPS: DriveStep[] = [
-  {
-    popover: {
-      title: "Your attempt history",
-      description: "Every Topic and Course Quiz you have attempted, with your result once it is released.",
-    },
-  },
-  {
-    element: "main h1",
-    popover: {
-      title: "History",
-      description: "A chronological list of attempts. Held scores show as pending until the Board releases them.",
-    },
-  },
-  {
-    element: '[aria-label="Filter by quiz type"]',
-    popover: {
-      title: "Filter attempts",
-      description: "Split between Topic Quizzes (practice) and Course Quizzes (they move your CGPA and Post-UTME).",
-    },
-  },
-  {
-    popover: {
-      title: "Replay if allowed",
-      description: "Quizzes that allow multiple attempts can be retaken straight from their row.",
-    },
-  },
-];
-
-const STUDENT_RESOURCES_STEPS: DriveStep[] = [
-  {
-    popover: {
-      title: "Resources",
-      description: "Course notes and announcements published by the Admin — PDFs and articles in one library.",
-    },
-  },
-  {
-    element: "main h1",
-    popover: {
-      title: "The library",
-      description: "Browse everything available to your track, newest first.",
-    },
-  },
-  {
-    element: '[aria-label="Course filter"]',
-    popover: {
-      title: "Find your course",
-      description: "Filter resources by JAMB subject or by course so only what you need stays in view.",
-    },
-  },
-  {
-    popover: {
-      title: "Study anytime",
-      description: "Resources stay available after the semester — they are reference material, not timed quizzes.",
-    },
-  },
-];
-
-function studentStepsFor(pathname: string): { key: string; steps: DriveStep[] } | null {
-  if (pathname === "/dashboard") return { key: "student.dashboard", steps: STUDENT_DASH_STEPS };
-  if (pathname === "/history") return { key: "student.history", steps: STUDENT_HISTORY_STEPS };
-  if (pathname === "/resources") return { key: "student.resources", steps: STUDENT_RESOURCES_STEPS };
-  return null;
-}
-
+import { useAuth } from "@/components/auth/auth-provider";
+import { learnerGuideFor } from "@/lib/tours/page-guides";
 
 function StudentSidebar() {
   const pathname = usePathname();
   return (
-    <aside aria-label="Student sidebar" className="hidden w-[272px] shrink-0 flex-col border-r border-line bg-sunk lg:sticky lg:top-0 lg:flex lg:h-dvh lg:self-start lg:overflow-hidden">
+    <aside
+      aria-label="Student sidebar"
+      className="hidden w-[272px] shrink-0 flex-col border-r border-line bg-sunk lg:sticky lg:top-0 lg:flex lg:h-dvh lg:self-start lg:overflow-hidden"
+    >
       <div className="flex h-14 shrink-0 items-center gap-2.5 border-b border-line px-5">
         <span className="relative inline-flex shrink-0">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/dos-icon.svg" alt="DOS Site" width={28} height={28} className="h-7 w-7 shrink-0 rounded-md" />
+          <img
+            src="/dos-icon.svg"
+            alt="DOS Site"
+            width={28}
+            height={28}
+            className="h-7 w-7 shrink-0 rounded-md"
+          />
           <span
             aria-hidden="true"
             className="pointer-events-none absolute -right-1 -top-1 inline-flex size-3.5 items-center justify-center rounded-full bg-canvas ring-1 ring-line"
@@ -128,18 +40,26 @@ function StudentSidebar() {
             <Moon className="size-2.5 fill-gold text-gold" />
           </span>
         </span>
-        <span className="text-[15px] font-semibold tracking-tight text-ink" style={{ fontFamily: "var(--font-heading, Fraunces, serif)" }}>
+        <span
+          className="text-[15px] font-semibold tracking-tight text-ink"
+          style={{ fontFamily: "var(--font-heading, Fraunces, serif)" }}
+        >
           DOS <span className="font-semibold text-gold">Site</span>
         </span>
       </div>
 
       <nav aria-label="Primary" className="min-h-0 flex-1 overflow-y-auto px-3 py-4">
-        <p className="mb-2 px-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-faint" style={{ fontFamily: "JetBrains Mono, monospace" }}>
+        <p
+          className="mb-2 px-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-faint"
+          style={{ fontFamily: "JetBrains Mono, monospace" }}
+        >
           Navigation
         </p>
         <ul className="space-y-1">
           {STUDENT_NAV_ITEMS.map((item) => {
-            const active = pathname === item.href || (item.href !== "/dashboard" && pathname.startsWith(item.href));
+            const active =
+              pathname === item.href ||
+              (item.href !== "/dashboard" && pathname.startsWith(item.href));
             return (
               <li key={item.href}>
                 <Link
@@ -152,7 +72,13 @@ function StudentSidebar() {
                       : "text-sub hover:bg-wash hover:text-ink",
                   )}
                 >
-                  <item.icon className={cn("size-4 shrink-0", active ? "text-white" : "text-faint")} aria-hidden="true" />
+                  <item.icon
+                    className={cn(
+                      "size-4 shrink-0",
+                      active ? "text-white" : "text-faint",
+                    )}
+                    aria-hidden="true"
+                  />
                   {item.label}
                 </Link>
               </li>
@@ -160,10 +86,16 @@ function StudentSidebar() {
           })}
         </ul>
         <div className="mt-6 rounded-2xl border border-line bg-panel p-3">
-          <p className="text-xs font-semibold text-ink" style={{ fontFamily: "var(--font-fraunces), serif" }}>
+          <p
+            className="text-xs font-semibold text-ink"
+            style={{ fontFamily: "var(--font-fraunces), serif" }}
+          >
             Your progress
           </p>
-          <p className="mt-1 text-xs leading-relaxed text-sub">Quizzes appear per your Faculty / Level and the active semester. Check History after the Board releases scores.</p>
+          <p className="mt-1 text-xs leading-relaxed text-sub">
+            Quizzes appear per your Faculty / Level and the active semester. Check History
+            after the Board releases scores.
+          </p>
         </div>
       </nav>
 
@@ -188,7 +120,11 @@ export default function StudentAspirantLayout({
   children: React.ReactNode;
 }>) {
   const pathname = usePathname();
-  const tour = studentStepsFor(pathname);
+  const { user } = useAuth();
+  const tour =
+    user?.role === "student" || user?.role === "aspirant"
+      ? learnerGuideFor(pathname, user.role)
+      : null;
   return (
     <RequireRole roles={["student", "aspirant"]}>
       <OnboardingGuard>
@@ -235,6 +171,14 @@ export default function StudentAspirantLayout({
                   <StudentTopTabs items={STUDENT_NAV_ITEMS} />
                 </div>
                 <div className="ml-auto flex items-center gap-1.5">
+                  {tour ? (
+                    <OneTimeTour
+                      key={tour.key}
+                      tourKey={tour.key}
+                      steps={tour.steps}
+                      autoStart={tour.autoStart}
+                    />
+                  ) : null}
                   <span className="lg:hidden">
                     <ThemeToggle />
                   </span>
@@ -251,7 +195,6 @@ export default function StudentAspirantLayout({
             <StudentBottomNav items={STUDENT_NAV_ITEMS} />
           </div>
         </div>
-        {tour ? <OneTimeTour tourKey={tour.key} steps={tour.steps} /> : null}
       </OnboardingGuard>
     </RequireRole>
   );
