@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
+import { cn } from "@/lib/utils";
 import { QuizInlineGaps } from "./quiz-inline-gaps";
 import { formatDurationSeconds } from "@/lib/quizzes/duration";
 import { renderRichText } from "@/lib/rich-text";
@@ -22,7 +23,7 @@ export function QuizRichText({
 }) {
   return (
     <div
-      className={`dos-rich-text min-w-0 break-words text-base text-ink ${className}`}
+      className={`dos-rich-text min-w-0 max-w-full overflow-x-auto break-words text-base text-ink ${className}`}
       dangerouslySetInnerHTML={{ __html: renderRichText(value) }}
     />
   );
@@ -37,7 +38,7 @@ export function QuizIntroduction({
   preview?: boolean;
 }) {
   return (
-    <section className="mx-auto max-w-3xl space-y-5 rounded-2xl border border-line bg-panel p-4 sm:p-6">
+    <section className="mx-auto w-full min-w-0 max-w-3xl space-y-6 rounded-2xl border border-line bg-panel p-4 sm:p-7">
       {quiz.coverImageUrl && (
         <Image
           src={quiz.coverImageUrl}
@@ -48,7 +49,9 @@ export function QuizIntroduction({
           className="aspect-[2/1] max-h-72 w-full rounded-xl object-cover"
         />
       )}
-      <h1 className="break-words text-2xl font-semibold text-ink">{quiz.title}</h1>
+      <h1 className="break-words font-heading text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
+        {quiz.title}
+      </h1>
       {quiz.description && <QuizRichText value={quiz.description} />}
       <dl className="grid grid-cols-2 gap-3 text-base sm:grid-cols-4">
         {[
@@ -126,7 +129,7 @@ export function QuizQuestionView({
   const prefix = `attempt-question-${question.id}`;
   return (
     <section
-      className="min-w-0 space-y-5 rounded-2xl border border-line bg-panel p-4 sm:p-6"
+      className="min-w-0 space-y-6 rounded-2xl border border-line bg-panel p-4 sm:p-7"
       aria-labelledby={`${prefix}-heading`}
     >
       {question.passage && (
@@ -168,7 +171,12 @@ export function QuizQuestionView({
           {question.options.map((option, index) => (
             <div
               key={option.id}
-              className="flex min-h-11 items-start gap-3 rounded-xl border border-line bg-canvas p-3 focus-within:ring-2 focus-within:ring-ring"
+              className={cn(
+                "flex min-h-14 items-start gap-3 rounded-xl border p-3 transition-colors focus-within:ring-2 focus-within:ring-ring sm:p-4",
+                answer.selectedOptionId === option.id
+                  ? "border-primary bg-primary/5"
+                  : "border-line bg-canvas hover:border-primary/40",
+              )}
             >
               <RadioGroupItem
                 id={`${prefix}-option-${option.id}`}
@@ -181,7 +189,7 @@ export function QuizQuestionView({
                 htmlFor={`${prefix}-option-${option.id}`}
                 className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-start gap-3"
               >
-                <span className="mt-0.5 text-base font-semibold text-ink">
+                <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-panel text-base font-semibold text-ink">
                   {String.fromCharCode(65 + index)}.
                 </span>
                 <QuizRichText value={option.optionText} className="flex-1" />
@@ -196,10 +204,15 @@ export function QuizQuestionView({
           {question.options.map((option, index) => (
             <label
               key={option.id}
-              className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-line bg-canvas p-3 focus-within:ring-2 focus-within:ring-ring"
+              className={cn(
+                "flex min-h-14 cursor-pointer items-start gap-3 rounded-xl border p-3 transition-colors focus-within:ring-2 focus-within:ring-ring sm:p-4",
+                answer.selectedOptionIds?.includes(option.id)
+                  ? "border-primary bg-primary/5"
+                  : "border-line bg-canvas hover:border-primary/40",
+              )}
             >
               <Checkbox
-                aria-label={`Option ${String.fromCharCode(65 + index)}`}
+                aria-label={`Option ${String.fromCharCode(65 + index)}.`}
                 checked={answer.selectedOptionIds?.includes(option.id) ?? false}
                 onCheckedChange={(checked) =>
                   onChange({
@@ -210,7 +223,9 @@ export function QuizQuestionView({
                   })
                 }
               />
-              <span>{String.fromCharCode(65 + index)}.</span>
+              <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-panel font-semibold">
+                {String.fromCharCode(65 + index)}.
+              </span>
               <QuizRichText value={option.optionText} className="flex-1" />
             </label>
           ))}

@@ -29,7 +29,7 @@ function GapInputs({ body, blankIndexes, answer, onChange }: GapProps) {
     <>
       <div
         ref={attach}
-        className="dos-rich-text min-w-0 break-words text-base text-ink [&_p]:leading-[3.5]"
+        className="dos-rich-text min-w-0 max-w-full overflow-x-auto break-words text-base text-ink [&_p]:leading-[3.5]"
         dangerouslySetInnerHTML={markup}
       />
       {targets.map((target, position) => {

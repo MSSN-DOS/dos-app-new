@@ -1,0 +1,68 @@
+.dos-math-node {
+  max-width: 100%;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: var(--radius);
+  cursor: text;
+  vertical-align: middle;
+}
+.dos-math-inline {
+  display: inline-block;
+}
+.dos-math-block {
+  display: block;
+  margin-block: 0.5rem;
+}
+.dos-math-display {
+  display: inline-block;
+  max-width: 100%;
+  overflow-x: auto;
+  vertical-align: middle;
+}
+.dos-math-node:hover,
+.dos-math-node:focus-visible,
+.dos-math-node.is-selected {
+  outline: 1px solid hsl(var(--ring));
+  outline-offset: 3px;
+}
+.dos-math-node.is-editing {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}
+.dos-math-field {
+  display: inline-block;
+  max-width: 100%;
+  min-height: 44px;
+  min-width: 5rem;
+  padding: 0.25rem;
+  border: 0;
+  border-radius: var(--radius);
+  background: hsl(var(--background));
+  color: hsl(var(--foreground));
+  font-size: 1.125rem;
+  --caret-color: hsl(var(--primary));
+  --selection-background-color: hsl(var(--accent));
+  --selection-color: hsl(var(--accent-foreground));
+  --contains-highlight-background-color: hsl(var(--muted));
+}
+.dos-math-field[hidden],
+.dos-math-display[hidden] {
+  display: none;
+}
+.dos-math-field::part(menu-toggle) {
+  display: none;
+}
+.dos-math-block .dos-math-field {
+  width: 100%;
+}
+
+body {
+  --keyboard-zindex: 100;
+  --keyboard-accent-color: hsl(var(--primary-foreground));
+  --keyboard-accent-background: hsl(var(--primary));
+  --keyboard-background: hsl(var(--muted));
+  --keycap-background: hsl(var(--background));
+  --keycap-text: hsl(var(--foreground));
+  --keycap-secondary-background: hsl(var(--accent));
+  --keycap-secondary-text: hsl(var(--accent-foreground));
+}

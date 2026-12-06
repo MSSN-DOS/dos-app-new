@@ -36,8 +36,49 @@ describe("resolveSemesterForDate", () => {
 });
 
 describe("getActiveSemester", () => {
+  it("uses the configured current session instead of the historical calendar", async () => {
+    const select = vi.fn();
+    select.mockReturnValueOnce({
+      from: () => ({ orderBy: () => ({ limit: async () => [{ mode: "auto" }] }) }),
+    });
+    select.mockReturnValueOnce({
+      from: () => ({
+        orderBy: () => ({
+          limit: async () => [
+            {
+              harmattanStart: "2026-10-20",
+              harmattanEnd: "2027-02-06",
+              rainStart: "2027-02-23",
+              rainEnd: "2027-07-03",
+            },
+          ],
+        }),
+      }),
+    });
+    const db = { select } as unknown as Parameters<typeof getActiveSemester>[0];
+    await expect(getActiveSemester(db, utcDate("2026-11-28"))).resolves.toBe("harmattan");
+  });
+  it("resolves configured Rain at the Lagos midnight boundary", () => {
+    const calendar = {
+      harmattanStart: "2026-10-20",
+      harmattanEnd: "2027-02-06",
+      rainStart: "2027-02-23",
+      rainEnd: "2027-07-03",
+    };
+    expect(resolveSemesterForDate(new Date("2027-02-22T22:59:59Z"), calendar)).toBe(
+      "harmattan",
+    );
+    expect(resolveSemesterForDate(new Date("2027-02-22T23:00:00Z"), calendar)).toBe(
+      "rain",
+    );
+  });
   it("returns the manual override when mode is manual", async () => {
-    const db = { select: vi.fn(), insert: vi.fn(), update: vi.fn(), delete: vi.fn() } as unknown as Parameters<typeof getActiveSemester>[0];
+    const db = {
+      select: vi.fn(),
+      insert: vi.fn(),
+      update: vi.fn(),
+      delete: vi.fn(),
+    } as unknown as Parameters<typeof getActiveSemester>[0];
     (db.select as ReturnType<typeof vi.fn>).mockReturnValue({
       from: () => ({
         orderBy: () => ({
@@ -49,7 +90,12 @@ describe("getActiveSemester", () => {
   });
 
   it("ignores a stale override when mode is auto", async () => {
-    const db = { select: vi.fn(), insert: vi.fn(), update: vi.fn(), delete: vi.fn() } as unknown as Parameters<typeof getActiveSemester>[0];
+    const db = {
+      select: vi.fn(),
+      insert: vi.fn(),
+      update: vi.fn(),
+      delete: vi.fn(),
+    } as unknown as Parameters<typeof getActiveSemester>[0];
     (db.select as ReturnType<typeof vi.fn>).mockReturnValue({
       from: () => ({
         orderBy: () => ({
@@ -62,7 +108,12 @@ describe("getActiveSemester", () => {
   });
 
   it("falls back to the date resolver when no settings row exists", async () => {
-    const db = { select: vi.fn(), insert: vi.fn(), update: vi.fn(), delete: vi.fn() } as unknown as Parameters<typeof getActiveSemester>[0];
+    const db = {
+      select: vi.fn(),
+      insert: vi.fn(),
+      update: vi.fn(),
+      delete: vi.fn(),
+    } as unknown as Parameters<typeof getActiveSemester>[0];
     (db.select as ReturnType<typeof vi.fn>).mockReturnValue({
       from: () => ({
         orderBy: () => ({

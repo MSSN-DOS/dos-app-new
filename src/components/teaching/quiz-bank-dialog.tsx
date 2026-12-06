@@ -1,4 +1,5 @@
 "use client";
+import { newQuizQuestionTypeSchema } from "@/lib/validation/quiz-questions";
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { X } from "lucide-react";
@@ -61,9 +62,9 @@ export function QuizBankDialog({
       });
       if (courseId) params.set("courseId", String(courseId));
       if (jambSubjectId) params.set("jambSubjectId", String(jambSubjectId));
-      return apiFetch<{ data: { id: number; bodyRichText: string }[] }>(
+      return apiFetch<{ data: { id: number; bodyRichText: string; questionType: string }[] }>(
         `/teacher/questions?${params}`,
-      ).then((r) => r.data);
+      ).then((r) => r.data.filter(q => newQuizQuestionTypeSchema.safeParse(q.questionType).success));
     },
   });
   const mutation = useMutation({

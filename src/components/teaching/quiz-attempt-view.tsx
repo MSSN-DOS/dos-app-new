@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Clock3 } from "lucide-react";
+import { AlertTriangle, Clock3, ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -29,6 +29,7 @@ import {
 } from "@/lib/validation/attempts";
 import { QuizIntroduction, QuizQuestionView, QuizRichText } from "./quiz-student-view";
 import { QuizCalculator } from "./quiz-calculator";
+import { hasQuizAnswer, QuizQuestionProgress } from "./quiz-question-progress";
 import {
   QUIZ_IMAGE_REFRESH_MS,
   quizImagePaths,
@@ -259,20 +260,8 @@ function AttemptSession({
       ),
     },
   };
-  const answeredCount = attempt.questions.filter((q) => {
-    const a = answers[q.id];
-    return q.questionType === "options"
-      ? a?.selectedOptionId != null
-      : q.questionType === "multi_answer"
-        ? Boolean(a?.selectedOptionIds?.length)
-        : q.questionType === "numeric"
-          ? Boolean(a?.numericAnswer?.trim())
-          : q.questionType === "essay"
-            ? Boolean(a?.essayAnswer?.trim())
-            : q.blankIndexes.every((blank) =>
-                Boolean(a?.blankAnswers?.[String(blank)]?.trim()),
-              );
-  }).length;
+  const answeredStates = attempt.questions.map((q) => hasQuizAnswer(q, answers[q.id]));
+  const answeredCount = answeredStates.filter(Boolean).length;
 
   useEffect(() => {
     if (expiresAt === null) return;
@@ -333,15 +322,12 @@ function AttemptSession({
       <header className="space-y-4 rounded-2xl border border-line bg-panel p-4 sm:p-5">
         <h1 className="break-words text-2xl font-semibold text-ink">{attempt.title}</h1>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-base text-sub">
-            Attempt {attempt.attemptNumber} · {answeredCount}/{attempt.questions.length}{" "}
-            answered
-          </p>
+          <p className="text-base text-sub">Attempt {attempt.attemptNumber}</p>
           <p
             className={
               remaining !== null && remaining <= 60
-                ? "flex items-center gap-2 text-base font-semibold text-ruby"
-                : "flex items-center gap-2 text-base text-ink"
+                ? "flex items-center gap-2 rounded-lg bg-ruby/10 px-3 py-2 font-mono text-base font-semibold tabular-nums text-ruby"
+                : "flex items-center gap-2 rounded-lg bg-canvas px-3 py-2 font-mono text-base tabular-nums text-ink"
             }
           >
             <Clock3 className="size-5" />
@@ -354,21 +340,12 @@ function AttemptSession({
                   .padStart(2, "0")}:${(remaining % 60).toString().padStart(2, "0")}`}
           </p>
         </div>
-        <nav aria-label="Questions" className="flex flex-wrap gap-2">
-          {attempt.questions.map((q, i) => (
-            <Button
-              key={q.id}
-              type="button"
-              variant={index === i ? "default" : "outline"}
-              className="size-11 p-0"
-              aria-current={index === i ? "step" : undefined}
-              aria-label={`Go to question ${i + 1}`}
-              onClick={() => setIndex(i)}
-            >
-              {i + 1}
-            </Button>
-          ))}
-        </nav>
+        <QuizQuestionProgress
+          current={index}
+          answered={answeredStates}
+          onSelect={setIndex}
+          disabled={submitMutation.isPending || timeEnded}
+        />
         {attempt.showCalculator && <QuizCalculator />}
       </header>
       {remaining !== null && remaining <= 60 && (
@@ -428,7 +405,7 @@ function AttemptSession({
           still on this page.
         </p>
       )}
-      <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 flex flex-wrap justify-between gap-3 rounded-xl border border-line bg-panel p-3 md:bottom-0">
+      <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 grid grid-cols-[auto_1fr] items-center gap-2 rounded-2xl border border-line bg-panel/95 p-3 shadow-sm backdrop-blur-sm md:bottom-0">
         <Button
           type="button"
           variant="outline"
@@ -436,16 +413,22 @@ function AttemptSession({
           disabled={index === 0 || submitMutation.isPending}
           onClick={() => setIndex(index - 1)}
         >
-          Previous
+          <ChevronLeft className="size-4" aria-hidden="true" />
+          <span className="sr-only sm:not-sr-only">Previous</span>
         </Button>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex min-w-0 flex-wrap justify-end gap-2">
           {index < attempt.questions.length - 1 && (
             <Button
               type="button"
               className="min-h-11"
               onClick={() => setIndex(index + 1)}
+              aria-label="Next question"
             >
-              Next question
+              <span className="sm:hidden">
+                Next<span className="sr-only"> question</span>
+              </span>
+              <span className="hidden sm:inline">Next question</span>
+              <ChevronRight className="size-4" aria-hidden="true" />
             </Button>
           )}
           <Button
@@ -514,7 +497,7 @@ export function QuizAttemptView({ quizId }: { quizId: string }) {
       ),
   });
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
+    <div className="mx-auto w-full min-w-0 max-w-3xl space-y-4 pb-4">
       {submission ? (
         <QuizReview quizId={quizId} attemptId={submission.attemptId} />
       ) : start.data ? (

@@ -20,6 +20,8 @@ export const quizBuilderDocumentSchema = quizDraftPayloadSchema.extend({
   jambSubjectId: z.number().nullable().default(null),
   coverImageUrl: z.string().url().nullable().default(null),
   hasAttempts: z.boolean().default(false),
+  automaticWeekly: z.boolean().default(false),
+  questionCount: z.number().int().min(0).default(0),
 });
 export type QuizBuilderDocument = z.infer<typeof quizBuilderDocumentSchema>;
 

@@ -1,3 +1,4 @@
+import { newQuizQuestionTypeSchema } from "./quiz-questions";
 import { describe, expect, it } from "vitest";
 import type { ZodType } from "zod";
 
@@ -347,5 +348,14 @@ describe("payload types", () => {
       details: { title: "Heat" },
     });
     expect(parsed.questions).toHaveLength(0);
+  });
+});
+
+describe("new quiz question types", () => {
+  it.each(["options", "fill_in_gap"])("accepts %s storage type", type => {
+    expect(newQuizQuestionTypeSchema.safeParse(type).success).toBe(true);
+  });
+  it.each(["essay", "numeric", "multi_answer", "passage"])("rejects new %s questions", type => {
+    expect(newQuizQuestionTypeSchema.safeParse(type).success).toBe(false);
   });
 });

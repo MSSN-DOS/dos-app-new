@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { RICH_TEXT_MAX_LENGTH, requiredRichTextSchema } from "./primitives";
 import { hasRichTextContent } from "@/lib/sanitize";
+import { richTextMathIssue } from "@/lib/quizzes/math-validation";
 
 // Questions live on exactly one track — a Course (optionally within a Topic) or a
 // JAMB subject, never both. Mirrors the DB CHECK `questions_track_check`.
@@ -76,11 +77,23 @@ export function checkAnswerPayload(
   data: {
     questionType: z.infer<typeof questionTypeSchema>;
     numericAnswer?: number | null;
+    reasonRichText?: string;
     options?: { optionText: string; isCorrect: boolean }[];
     blanks?: { acceptedAnswer: string }[];
   },
   ctx: z.RefinementCtx,
 ) {
+  const fields = [
+    { html: data.reasonRichText, path: ["reasonRichText"] },
+    ...(data.options ?? []).map((option, index) => ({
+      html: option.optionText,
+      path: ["options", index, "optionText"],
+    })),
+  ];
+  for (const { html, path } of fields) {
+    const issue = html ? richTextMathIssue(html) : null;
+    if (issue) ctx.addIssue({ code: "custom", path, message: issue });
+  }
   const options = data.options ?? [];
   const blanks = data.blanks ?? [];
 

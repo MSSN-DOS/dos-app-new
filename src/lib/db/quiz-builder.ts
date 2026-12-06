@@ -15,6 +15,7 @@ import {
   quizzes,
 } from "@/lib/db/schema";
 import {
+  newQuizQuestionTypeSchema,
   quizDraftPayloadSchema,
   quizPublishPayloadSchema,
   type QuizDraftPayloadInput,
@@ -27,6 +28,8 @@ import {
   resolveQuizRichText,
 } from "@/lib/quizzes/images";
 import { createQuizImageSignedUrl } from "@/lib/storage/supabase-storage";
+
+import { guardCoursePublication } from "./quiz-publication";
 
 export type QuizRow = typeof quizzes.$inferSelect;
 export async function ownedQuiz(
@@ -46,6 +49,11 @@ export async function editableQuiz(
   auth: AuthContext,
 ): Promise<QuizRow> {
   const quiz = await ownedQuiz(db, id, auth);
+  if (quiz.automaticWeekly)
+    throw new QuizAuthoringError(
+      409,
+      "Automatic weekly quizzes are frozen snapshots and cannot be edited",
+    );
   if (quiz.status === "published")
     throw new QuizAuthoringError(
       409,
@@ -219,18 +227,8 @@ export async function signBuilderPayload(
     passages: payload.passages.map((p) => ({ ...p, bodyRichText: rich(p.bodyRichText) })),
   };
 }
-export function validateQuizPublish(
-  payload: QuizDraftPayloadInput,
-  quizType: string,
-): void {
+export function validateQuizPublish(payload: QuizDraftPayloadInput): void {
   quizPublishPayloadSchema.parse(payload);
-  if (quizType === "course" && payload.questions.length !== 50)
-    throw new QuizAuthoringError(422, "Course quizzes require exactly 50 questions", [
-      {
-        field: "questions",
-        message: `Add exactly 50 questions (${payload.questions.length} currently)`,
-      },
-    ]);
 }
 export async function saveQuizBuilder(
   id: number,
@@ -239,7 +237,10 @@ export async function saveQuizBuilder(
 ) {
   return getDb().transaction(async (tx) => {
     const quiz = await editableQuiz(tx, id, auth);
-    if (input.action === "publish") validateQuizPublish(input.payload, quiz.quizType);
+    if (input.action === "publish") {
+      validateQuizPublish(input.payload);
+      await guardCoursePublication(tx, quiz);
+    }
     const payload = input.payload;
     const images = await tx
       .select()
@@ -289,11 +290,12 @@ export async function saveQuizBuilder(
           payload.details.durationSeconds == null
             ? null
             : Math.ceil(payload.details.durationSeconds / 60),
-        questionCount: quiz.quizType === "course" ? 50 : payload.questions.length,
+        questionCount: payload.questions.length,
         ...settingsColumns,
         scheduleEnabled,
         loseFocusPolicy: focusLossPolicyFor(permitFocusLoss),
         status: input.action === "publish" ? "published" : "draft",
+        ...(input.action === "publish" ? { publishedAt: new Date() } : {}),
         unpublishedAt: null,
         builderRevision: input.revision + 1,
       })
@@ -350,6 +352,15 @@ export async function saveQuizBuilder(
       .from(questions)
       .where(eq(questions.builderQuizId, id))
       .orderBy(asc(questions.id));
+    for (const [index, question] of payload.questions.entries()) {
+      const previous = savedQuestions.find((row) => row.id === question.id);
+      if (!newQuizQuestionTypeSchema.safeParse(question.questionType).success &&
+          previous?.questionType !== question.questionType) {
+        throw new QuizAuthoringError(422, "Choose Options, Fill in the gap or True / False", [
+          { field: `questions.${index}.questionType`, message: "This question type is no longer available for new questions" },
+        ]);
+      }
+    }
     const ownedIds = new Set(savedQuestions.map((q) => q.id));
     const values = payload.questions.map((q) => ({
       ...track,
@@ -454,14 +465,25 @@ export async function changeQuizLifecycle(
     const status = input.action === "unpublish" ? "draft" : "published";
     if (quiz.status !== from)
       throw new QuizAuthoringError(409, `This quiz is already ${status}`);
-    if (input.action === "republish") validateQuizPublish(payload, quiz.quizType);
+    if (input.action === "republish") {
+      validateQuizPublish(payload);
+      await guardCoursePublication(tx, quiz);
+    }
     const hasAttempts = await quizHasAttempts(tx, quiz);
     const [updated] = await tx
       .update(quizzes)
       .set({
         status,
+        ...(input.action === "republish"
+          ? {
+              questionCount: quiz.automaticWeekly
+                ? Math.min(50, payload.questions.length)
+                : payload.questions.length,
+            }
+          : {}),
         ...(hasAttempts ? { attemptsStarted: true } : {}),
         unpublishedAt: input.action === "unpublish" ? new Date() : null,
+        ...(input.action === "republish" ? { publishedAt: new Date() } : {}),
         builderRevision: input.revision + 1,
       })
       .where(
@@ -492,10 +514,18 @@ export async function publishStoredQuiz(id: number, auth: AuthContext): Promise<
       throw new QuizAuthoringError(409, "This quiz is already published");
     if (!isTrackAllowed(await getTeachingScope(tx, auth), quiz))
       throw new QuizAuthoringError(403, "This quiz is outside your teaching assignments");
-    validateQuizPublish(payload, quiz.quizType);
+    validateQuizPublish(payload);
+    await guardCoursePublication(tx, quiz);
     const [updated] = await tx
       .update(quizzes)
-      .set({ status: "published", builderRevision: (quiz.builderRevision ?? 0) + 1 })
+      .set({
+        status: "published",
+        publishedAt: new Date(),
+        questionCount: quiz.automaticWeekly
+          ? Math.min(50, payload.questions.length)
+          : payload.questions.length,
+        builderRevision: (quiz.builderRevision ?? 0) + 1,
+      })
       .where(
         and(
           eq(quizzes.id, id),

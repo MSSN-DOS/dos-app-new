@@ -32,6 +32,8 @@ export const quizzes = pgTable(
   {
     id: serial("id").primaryKey(),
     title: varchar("title", { length: 200 }).notNull(),
+    automaticWeekly: boolean("automatic_weekly").notNull().default(false),
+    publishedAt: timestamp("published_at", { mode: "date" }),
     description: text("description"),
     coverImagePath: varchar("cover_image_path", { length: 500 }),
     builderRevision: integer("builder_revision").notNull().default(0),
@@ -144,6 +146,9 @@ export const quizAttempts = pgTable(
     startedAt: timestamp("started_at", { mode: "date" }).notNull().defaultNow(),
     submittedAt: timestamp("submitted_at", { mode: "date" }),
     releasedAt: timestamp("released_at", { mode: "date" }),
+    // Frozen server-selected pool subset/order for automatic weekly quizzes.
+    // Null keeps manually authored and legacy attempts unchanged.
+    selectedQuestionIds: jsonb("selected_question_ids").$type<number[]>(),
     draftAnswers: jsonb("draft_answers")
       .$type<
         {

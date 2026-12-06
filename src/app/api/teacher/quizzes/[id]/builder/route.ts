@@ -32,6 +32,8 @@ export async function GET(
         id,
         hasAttempts: await quizHasAttempts(db, quiz),
         quizType: quiz.quizType,
+        automaticWeekly: quiz.automaticWeekly,
+        questionCount: quiz.questionCount,
         status: quiz.status,
         revision: quiz.builderRevision ?? 0,
         weekStart: quiz.weekStart,

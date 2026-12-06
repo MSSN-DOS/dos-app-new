@@ -16,10 +16,7 @@ function utcDay(iso: string): number {
   return Date.UTC(y, m - 1, d);
 }
 
-const HARMATTAN_START = utcDay(SESSION_CALENDAR.harmattanStart);
-const HARMATTAN_END = utcDay(SESSION_CALENDAR.harmattanEnd);
-const RAIN_START = utcDay(SESSION_CALENDAR.rainStart);
-const RAIN_END = utcDay(SESSION_CALENDAR.rainEnd);
+export type SemesterCalendar = { [Key in keyof typeof SESSION_CALENDAR]: string };
 
 // Pure date logic so it can be unit-tested without touching the DB.
 // Gaps between semesters resolve to whichever semester just ended
@@ -28,7 +25,14 @@ const RAIN_END = utcDay(SESSION_CALENDAR.rainEnd);
 // Calendar dates are Nigerian local (Africa/Lagos, WAT UTC+1) — see window.ts.
 const WAT_OFFSET_MS = 60 * 60 * 1000;
 
-export function resolveSemesterForDate(date: Date): SemesterName {
+export function resolveSemesterForDate(
+  date: Date,
+  calendar: SemesterCalendar = SESSION_CALENDAR,
+): SemesterName {
+  const HARMATTAN_START = utcDay(calendar.harmattanStart);
+  const HARMATTAN_END = utcDay(calendar.harmattanEnd);
+  const RAIN_START = utcDay(calendar.rainStart);
+  const RAIN_END = utcDay(calendar.rainEnd);
   // Shift to WAT then take calendar date so 23:00 UTC → 00:00 WAT next day.
   const wat = new Date(date.getTime() + WAT_OFFSET_MS);
   const t = Date.UTC(wat.getUTCFullYear(), wat.getUTCMonth(), wat.getUTCDate());
