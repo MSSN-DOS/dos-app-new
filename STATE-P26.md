@@ -16,3 +16,8 @@ Production database migration has not been run by this change. Existing release
 rows keep the legacy sampling policy; new releases use cumulative Course-first
 sampling. One shared snapshot is bounded to 500 questions and each attempt to
 50 questions. More than 50 eligible topics requires administrator review.
+
+CI follow-up: pinned vulnerable cross-spawn 7.x to patched 7.1.0 through
+pnpm overrides and regenerated the lockfile. Frozen installation and 33 focused
+quiz service/sampling tests passed. Dependency audit now passes the high/critical
+gate; 11 moderate and 2 low findings remain outside this patch.
