@@ -77,12 +77,12 @@ export function QuizBulkDialog({
             <SelectValue />
           </SelectTrigger>
           <SelectContent className="[&_[role=option]]:min-h-11 [&_[role=option]]:text-base">
-            {Object.keys(descriptions).map((key) => (
+            {(["options", "fill_in_gap", "true_false"] as const).map((key) => (
               <SelectItem key={key} value={key}>
                 {
                   {
                     fill_in_gap: "Fill in the gap",
-                    options: "Multiple choice",
+                    options: "Options",
                     multi_answer: "Multi-answer",
                     numeric: "Numeric",
                     true_false: "True / False",

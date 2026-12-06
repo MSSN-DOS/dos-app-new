@@ -1,5 +1,6 @@
 "use client";
 
+import { CourseQuizReadiness } from "@/components/admin/course-quiz-readiness";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarClock, CheckCircle2 } from "lucide-react";
@@ -54,9 +55,9 @@ export default function ScoreReleasePage() {
   const allRows = useMemo(() => heldQuery.data?.data ?? [], [heldQuery.data]);
   const weeks = useMemo(
     () =>
-      [...new Set(allRows.map((row) => row.weekStart))].filter(
-        (week): week is string => week !== null,
-      ).sort(),
+      [...new Set(allRows.map((row) => row.weekStart))]
+        .filter((week): week is string => week !== null)
+        .sort(),
     [allRows],
   );
   const [selectedWeek, setSelectedWeek] = useState<string | null>(null);
@@ -71,7 +72,10 @@ export default function ScoreReleasePage() {
     item: { quizId?: number; title: string },
   ) => {
     void queryClient.invalidateQueries({ queryKey: ["admin", "scores", "held"] });
-    setRecentlyReleased((prev) => [{ ...item, count: response.data.releasedCount }, ...prev]);
+    setRecentlyReleased((prev) => [
+      { ...item, count: response.data.releasedCount },
+      ...prev,
+    ]);
     const recompute = response.data.recomputed[0];
     toast.success(
       `Released ${response.data.releasedCount} attempt(s)` +
@@ -92,7 +96,9 @@ export default function ScoreReleasePage() {
       recordRelease(response, { quizId, title: row ? rowTitle(row) : `Quiz #${quizId}` });
     },
     onError: (err: unknown) => {
-      toast.error(err instanceof ApiError ? err.message : "Could not release scores. Try again.");
+      toast.error(
+        err instanceof ApiError ? err.message : "Could not release scores. Try again.",
+      );
     },
   });
 
@@ -106,7 +112,9 @@ export default function ScoreReleasePage() {
       recordRelease(response, { title: `All quizzes in week ${weekStart}` });
     },
     onError: (err: unknown) => {
-      toast.error(err instanceof ApiError ? err.message : "Could not release scores. Try again.");
+      toast.error(
+        err instanceof ApiError ? err.message : "Could not release scores. Try again.",
+      );
     },
   });
 
@@ -127,7 +135,9 @@ export default function ScoreReleasePage() {
               disabled={weeks.length === 0}
             >
               <SelectTrigger className="w-full min-h-11 sm:w-52" aria-label="Week">
-                <SelectValue placeholder={heldQuery.isPending ? "Loading…" : "Pick a week"} />
+                <SelectValue
+                  placeholder={heldQuery.isPending ? "Loading…" : "Pick a week"}
+                />
               </SelectTrigger>
               <SelectContent>
                 {weeks.map((week) => (
@@ -141,7 +151,15 @@ export default function ScoreReleasePage() {
         }
       />
 
-      <div className="mt-6 space-y-3">
+      <CourseQuizReadiness />
+
+      <h2
+        className="mt-8 text-xl font-semibold text-ink"
+        style={{ fontFamily: "var(--font-fraunces), serif" }}
+      >
+        Held scores
+      </h2>
+      <div className="mt-4 space-y-3">
         {heldQuery.isPending ? (
           <div className="space-y-2" aria-busy="true" aria-label="Loading held scores">
             {[0, 1, 2].map((i) => (
@@ -167,7 +185,8 @@ export default function ScoreReleasePage() {
         ) : visibleRows.length === 0 ? (
           <div className="rounded-md border border-dashed p-8 text-center">
             <p className="text-sm text-muted-foreground">
-              No submitted attempts are waiting for release{activeWeek ? ` in week ${activeWeek}` : ""}.
+              No submitted attempts are waiting for release
+              {activeWeek ? ` in week ${activeWeek}` : ""}.
             </p>
           </div>
         ) : (
@@ -226,10 +245,17 @@ export default function ScoreReleasePage() {
           </h2>
           <ul role="list" className="mt-2 space-y-2">
             {recentlyReleased.slice(0, 5).map((item, index) => (
-              <li key={`${item.quizId ?? "bulk"}-${index}`} className="flex items-center gap-2 text-sm">
-                <CheckCircle2 aria-hidden="true" className="size-4 shrink-0 text-primary" />
+              <li
+                key={`${item.quizId ?? "bulk"}-${index}`}
+                className="flex items-center gap-2 text-sm"
+              >
+                <CheckCircle2
+                  aria-hidden="true"
+                  className="size-4 shrink-0 text-primary"
+                />
                 <span>
-                  {item.title} — {item.count} attempt{item.count === 1 ? "" : "s"} released
+                  {item.title} — {item.count} attempt{item.count === 1 ? "" : "s"}{" "}
+                  released
                 </span>
               </li>
             ))}

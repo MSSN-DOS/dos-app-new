@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { hasRichTextContent } from "@/lib/sanitize";
+import { richTextMathIssue } from "@/lib/quizzes/math-validation";
 
 /**
  * Small shared building blocks for the quiz-authoring schemas.
@@ -21,5 +22,13 @@ export const nullableId = z.union([z.coerce.number().int().min(1), z.null()]);
 export const RICH_TEXT_MAX_LENGTH = 20000;
 
 export function requiredRichTextSchema(message: string) {
-  return z.string().trim().max(RICH_TEXT_MAX_LENGTH).refine(hasRichTextContent, message);
+  return z
+    .string()
+    .trim()
+    .max(RICH_TEXT_MAX_LENGTH)
+    .refine(hasRichTextContent, message)
+    .superRefine((html, ctx) => {
+      const issue = richTextMathIssue(html);
+      if (issue) ctx.addIssue({ code: "custom", message: issue });
+    });
 }

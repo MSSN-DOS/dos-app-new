@@ -1,13 +1,12 @@
 import Highlight from "@tiptap/extension-highlight";
 import Image from "@tiptap/extension-image";
-import { Mathematics } from "@tiptap/extension-mathematics";
+import { InlineMath, BlockMath } from "@tiptap/extension-mathematics";
+import { mathLiveNodeView, enterAdjacentMath } from "./mathlive-node-view";
 import Subscript from "@tiptap/extension-subscript";
 import Superscript from "@tiptap/extension-superscript";
 import StarterKit from "@tiptap/starter-kit";
 
-export function richTextExtensions(
-  onMathClick?: (kind: "inline" | "block", latex: string, position: number) => void,
-) {
+export function richTextExtensions() {
   return [
     StarterKit.configure({ heading: false, link: false }),
     Highlight,
@@ -28,15 +27,20 @@ export function richTextExtensions(
         };
       },
     }).configure({ allowBase64: false }),
-    Mathematics.configure({
-      katexOptions: { trust: false, throwOnError: false, maxSize: 20, maxExpand: 1000 },
-      inlineOptions: {
-        onClick: (node, position) =>
-          onMathClick?.("inline", String(node.attrs.latex), position),
+    InlineMath.extend({
+      addNodeView() {
+        return mathLiveNodeView;
       },
-      blockOptions: {
-        onClick: (node, position) =>
-          onMathClick?.("block", String(node.attrs.latex), position),
+      addKeyboardShortcuts() {
+        return {
+          ArrowLeft: () => enterAdjacentMath(this.editor, true),
+          ArrowRight: () => enterAdjacentMath(this.editor, false),
+        };
+      },
+    }),
+    BlockMath.extend({
+      addNodeView() {
+        return mathLiveNodeView;
       },
     }),
   ];

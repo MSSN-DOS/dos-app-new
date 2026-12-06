@@ -521,3 +521,203 @@ describe("POST /api/quizzes/[id]/attempt", () => {
     expect(res.status).toBe(201);
   });
 });
+
+describe("automatic weekly quiz attempt snapshots", () => {
+  beforeEach(() => {
+    requireAuth.mockResolvedValue({ userId: 5, roleId: 2, roleName: "student" });
+    studentCanAccessQuiz.mockResolvedValue(true);
+  });
+  const autoQuiz = {
+    id: 1,
+    title: "Weekly practice",
+    status: "published",
+    automaticWeekly: true,
+    questionCount: 50,
+    allowMultipleAttempts: false,
+    allowResume: true,
+    courseId: 5,
+    jambSubjectId: null,
+  };
+  it("persists a fifty-question server selection when the attempt begins", async () => {
+    const pool = Array.from({ length: 70 }, (_, i) => ({
+      id: i + 10,
+      questionType: "options",
+      bodyRichText: `Question ${i}`,
+      passageId: null,
+      marks: 1,
+    }));
+    const set = vi.fn((value: Record<string, unknown>) => {
+      void value;
+      return {
+        where: () => ({ returning: async () => [{ id: 1 }] }),
+      };
+    });
+    db.update.mockImplementation(() => ({ set }));
+    stubInsert(db, { id: 77, attemptNumber: 1, startedAt: new Date() });
+    stubSelect(db, [
+      [{ name: "student" }],
+      [autoQuiz],
+      [],
+      pool,
+      [{ currentWeekCount: 20 }],
+      pool,
+      [],
+      [],
+    ]);
+    const response = await GET(new Request(URL), PARAMS);
+    expect(response.status).toBe(200);
+    const data = (await response.json()).data;
+    expect(data.questions).toHaveLength(50);
+    for (let id = 10; id < 30; id++)
+      expect(data.questions.some((q: { id: number }) => q.id === id)).toBe(true);
+    const frozen = set.mock.calls
+      .map((call) => call[0] as unknown as Record<string, unknown>)
+      .find((value) => "selectedQuestionIds" in value)?.selectedQuestionIds;
+    expect(frozen).toEqual(data.questions.map((q: { id: number }) => q.id));
+    expect(JSON.stringify(data)).not.toMatch(/isCorrect|acceptedAnswer|numericAnswer/);
+  });
+  it("restores exactly the stored subset/order on resume", async () => {
+    stubSelect(db, [
+      [{ name: "student" }],
+      [autoQuiz],
+      [
+        {
+          id: 77,
+          attemptNumber: 1,
+          startedAt: new Date(),
+          submittedAt: null,
+          selectedQuestionIds: [11, 10],
+        },
+      ],
+      [
+        { id: 10, questionType: "options", bodyRichText: "One" },
+        { id: 11, questionType: "options", bodyRichText: "Two" },
+        { id: 12, questionType: "options", bodyRichText: "Not selected" },
+      ],
+      [],
+      [],
+    ]);
+    const response = await GET(new Request(URL), PARAMS);
+    expect(response.status).toBe(200);
+    expect(
+      (await response.json()).data.questions.map((q: { id: number }) => q.id),
+    ).toEqual([11, 10]);
+    expect(db.insert).not.toHaveBeenCalled();
+  });
+  it("saves only answers belonging to the frozen selection", async () => {
+    stubSelect(db, [
+      [autoQuiz],
+      [{ id: 77, startedAt: new Date(), submittedAt: null, selectedQuestionIds: [10] }],
+      [
+        { id: 10, questionType: "options" },
+        { id: 11, questionType: "options" },
+      ],
+      [
+        { id: 101, questionId: 10 },
+        { id: 111, questionId: 11 },
+      ],
+    ]);
+    const response = await PUT(
+      jsonRequest(URL, "PUT", { answers: [{ questionId: 11, selectedOptionId: 111 }] }),
+      PARAMS,
+    );
+    expect(response.status).toBe(422);
+    expect(db.update).not.toHaveBeenCalled();
+  });
+  it("grades selected questions using their own marks denominator and keeps scores held", async () => {
+    const set = vi.fn((value: Record<string, unknown>) => ({
+      where: () => ({ returning: async () => [{ id: 77, ...value }] }),
+    }));
+    db.update.mockImplementation(() => ({ set }));
+    stubInsert(db, { id: 1 });
+    stubSelect(db, [
+      [{ name: "student" }],
+      [autoQuiz],
+      [
+        {
+          id: 77,
+          attemptNumber: 1,
+          startedAt: new Date(),
+          submittedAt: null,
+          selectedQuestionIds: [10],
+        },
+      ],
+      [
+        { id: 10, questionType: "options", marks: 2 },
+        { id: 11, questionType: "options", marks: 20 },
+      ],
+      [
+        { id: 101, questionId: 10, isCorrect: true },
+        { id: 111, questionId: 11, isCorrect: true },
+      ],
+      [],
+      [],
+    ]);
+    const response = await POST(jsonRequest(URL, "POST", VALID_BODY), PARAMS);
+    expect(response.status).toBe(201);
+    expect(set).toHaveBeenCalledWith(expect.objectContaining({ score: "100.00" }));
+    expect((await response.json()).data).not.toHaveProperty("score");
+  });
+  it("auto-submits expired attempts against their saved subset only", async () => {
+    const set = vi.fn((value: Record<string, unknown>) => ({
+      where: () => ({ returning: async () => [{ id: 77, ...value }] }),
+    }));
+    db.update.mockImplementation(() => ({ set }));
+    stubInsert(db, { id: 1 });
+    stubSelect(db, [
+      [{ name: "student" }],
+      [{ ...autoQuiz, timeLimitSeconds: 1 }],
+      [
+        {
+          id: 77,
+          attemptNumber: 1,
+          startedAt: new Date(Date.now() - 60000),
+          submittedAt: null,
+          selectedQuestionIds: [10],
+          draftAnswers: [{ questionId: 10, selectedOptionId: 101 }],
+        },
+      ],
+      [
+        { id: 10, questionType: "options", marks: 2 },
+        { id: 11, questionType: "options", marks: 20 },
+      ],
+      [
+        { id: 101, questionId: 10, isCorrect: true },
+        { id: 111, questionId: 11, isCorrect: true },
+      ],
+      [],
+      [],
+      [{ id: 77, attemptNumber: 1, startedAt: new Date(), submittedAt: new Date() }],
+    ]);
+    const response = await GET(new Request(URL), PARAMS);
+    expect(response.status).toBe(409);
+    expect(set).toHaveBeenCalledWith(expect.objectContaining({ score: "100.00" }));
+  });
+  it("rejects a guessed question from the pool which was not selected", async () => {
+    stubSelect(db, [
+      [{ name: "student" }],
+      [autoQuiz],
+      [
+        {
+          id: 77,
+          attemptNumber: 1,
+          startedAt: new Date(),
+          submittedAt: null,
+          selectedQuestionIds: [10],
+        },
+      ],
+      [
+        { id: 10, questionType: "options", marks: 1 },
+        { id: 11, questionType: "options", marks: 1 },
+      ],
+      [{ id: 101, questionId: 10, isCorrect: true }],
+      [],
+    ]);
+    const response = await POST(
+      jsonRequest(URL, "POST", { answers: [{ questionId: 11, selectedOptionId: 111 }] }),
+      PARAMS,
+    );
+    expect(response.status).toBe(422);
+    expect(db.update).not.toHaveBeenCalled();
+  });
+});

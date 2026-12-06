@@ -1,3 +1,4 @@
+import { newQuizQuestionTypeSchema } from "@/lib/validation/quiz-questions";
 import { randomUUID } from "node:crypto";
 import { and, asc, inArray } from "drizzle-orm";
 import { QuizAuthoringError } from "@/lib/api/quiz-authoring";
@@ -12,6 +13,7 @@ import { ownedBankQuestion, readBankDocument } from "./question-bank";
 export async function copyBankDocumentToQuiz(quizId: number, questionId: number, auth: AuthContext) {
   const db = getDb(); const quiz = await editableQuiz(db, quizId, auth);
   const doc = await readBankDocument(questionId, auth, false);
+  if (doc.questions.some(q => !newQuizQuestionTypeSchema.safeParse(q.questionType).success)) throw new QuizAuthoringError(422, "Only Options, Fill in the gap and True / False questions can be added to a quiz");
   if (doc.status !== "published") throw new QuizAuthoringError(422, "Publish this bank question before adding it to a quiz", [{ field: "questionId", message: "Only published bank questions can be copied" }]);
   if (quiz.courseId !== doc.courseId || quiz.jambSubjectId !== doc.jambSubjectId) throw new QuizAuthoringError(403, "Choose a bank question from this quiz's course or JAMB subject");
   const paths = [...new Set([...doc.passages.map(p => p.bodyRichText), ...doc.questions.flatMap(q => [q.bodyRichText, q.reasonRichText ?? "", ...(q.options ?? []).map(o => o.optionText)])].flatMap(quizImagePaths))];
