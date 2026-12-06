@@ -4,4 +4,11 @@ node_modules/
 *.tsbuildinfo
 .DS_Store
 .freebuff/
+.tmp/
+node_modules/
+.next/
+!.env.example
+*.tsbuildinfo
+.DS_Store
+.freebuff/
 config.bat
