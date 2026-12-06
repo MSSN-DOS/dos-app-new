@@ -1,4 +1,5 @@
 import katex from "katex";
+import "katex/contrib/mhchem";
 
 export function escapeMathText(value: string): string {
   return value
@@ -72,7 +73,39 @@ export function functionMathToLatex(source: string): string {
             throw new Error(`${name} expects ${n} arguments`);
         };
         const value = (n: number) => convert(args[n], level + 1);
+        const chemistry = (n: number) => {
+          if (
+            !/^"[A-Za-z0-9\s()[\].+^_-]+"$/.test(args[n]) ||
+            !args[n].slice(1, -1).trim()
+          )
+            throw new Error(
+              'Quote chemistry text, e.g. chem("SO4^2-"); use formula characters only',
+            );
+          return args[n].slice(1, -1).trim();
+        };
         switch (name) {
+          case "chem":
+            arity(1);
+            output += `\\ce{${chemistry(0)}}`;
+            break;
+          case "reaction":
+          case "equilibrium":
+            arity(2);
+            output += `\\ce{${chemistry(0)} ${name === "reaction" ? "->" : "<=>"} ${chemistry(1)}}`;
+            break;
+          case "isotope":
+            arity(3);
+            if (
+              !/^[1-9]\d{0,2}$/.test(args[0]) ||
+              !/^[1-9]\d{0,2}$/.test(args[1]) ||
+              Number(args[1]) > Number(args[0]) ||
+              !/^[A-Z][a-z]?$/.test(args[2])
+            )
+              throw new Error(
+                "Use isotope(mass number, atomic number, symbol), e.g. isotope(14, 6, C)",
+              );
+            output += `{}_{${args[1]}}^{${args[0]}}\\mathrm{${args[2]}}`;
+            break;
           case "frac":
             arity(2);
             output += `\\frac{${value(0)}}{${value(1)}}`;

@@ -113,3 +113,19 @@ describe("structured bulk questions", () => {
     ).toContain("Paste at most 100 questions at once");
   });
 });
+
+it("supports chemistry in block and tab question/option text", () => {
+  const block = parseQuizBulk({
+    type: "options",
+    text: '1. Identify $chem("SO4^2-")$.\nA. Sulfate\nB. Water $chem("H2O")$\nAnswer: A',
+  });
+  expect(block.errors).toEqual([]);
+  expect(block.questions[0].bodyRichText).toContain("\\ce{SO4^2-}");
+  expect(block.questions[0].options?.[1].optionText).toContain("\\ce{H2O}");
+  const tab = parseQuizBulk({
+    type: "true_false",
+    text: '$reaction("2 H2 + O2", "2 H2O")$ is balanced.\tTrue',
+  });
+  expect(tab.errors).toEqual([]);
+  expect(tab.questions[0].bodyRichText).toContain("\\ce{2 H2 + O2 -&gt; 2 H2O}");
+});
