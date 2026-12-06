@@ -247,6 +247,18 @@ Verify auth, validation, empty states, tests, lint and typecheck.
   Remove navigation, tours and page-only editors, redirect old URLs to Quizzes,
   and retain bank data and quiz import.
 
+## Phase 19 — Flexible quiz counts and topic-first creation (2026-11-25)
+
+The user supersedes the original fixed-50 Course Quiz rule: teachers and admins
+may publish either quiz type with any positive number of valid questions.
+P19-1 removes count-specific publish blockers and stores the actual attached count,
+including legacy publish and republish. P19-2 defaults new quiz setup to Topic,
+retains an explicit Course option and preserves the JAMB-track restrictions.
+P19-3 covers both roles and publication paths, validates scoring remains percentage-
+based, and runs the suite, lint and typecheck. No migration or live DB changes.
+Automatic Saturday quiz generation is not part of this patch; source-pool and
+empty-pool behaviour require confirmation before implementation.
+
 ## Explicitly out of scope for MVP (don't build these unless `PLAN.md` is updated to add them)
 
 - Email/SMS notifications
@@ -255,3 +267,21 @@ Verify auth, validation, empty states, tests, lint and typecheck.
 - Multi-select options questions
 - Partial credit on multi-blank fill-in-the-gap
 - Any payment/subscription flow
+
+## Phase 18 — Unified academic structure workspace (2026-11-24)
+
+Implement the approved Structure Studio reference inside the existing Admin shell.
+Keep real shared levels and all four course scopes rather than imposing a new hierarchy.
+
+- **P18-1** One `/admin/structure` workspace with a lazy, paginated browser, details,
+  session selection, global search/command menu, contextual create/edit sheets and mobile
+  Browse/Search/Setup/New controls. URL state holds selection and related-list pages.
+- **P18-2** Authenticated workspace reads and atomic course-copy/bulk-topic operations.
+  Copy scope and optionally topic titles to another session; never copy quizzes. Share
+  transaction locking with ordinary course/topic writes to protect duplicate checks.
+- **P18-3** Preserve quiz previews, deletion reference guards, loading/error/empty states,
+  unsaved-edit protection and legacy-link redirects; retain Teacher Topics. Database
+  pagination bounds detail lists. No schema changes or migrations.
+- **P18-4** Endpoint, scope, batch and component regression coverage; full test suite,
+  lint, typecheck and production build. Document any unverified deployment checks.
+
