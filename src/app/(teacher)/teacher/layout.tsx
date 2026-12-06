@@ -12,149 +12,7 @@ import { OneTimeTour } from "@/components/tours/one-time-tour";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { cn } from "@/lib/utils";
 
-import type { DriveStep } from "driver.js";
-
-const TEACHER_DASH_STEPS: DriveStep[] = [
-  {
-    popover: {
-      title: "Welcome to your teacher desk",
-      description:
-        "Everything you author lives here. This one-time tour shows the key spots so you can start building fast.",
-    },
-  },
-  {
-    element: "main h1",
-    popover: {
-      title: "Your dashboard",
-      description:
-        "A summary of the questions you have authored and the quizzes you have published across all your courses.",
-    },
-  },
-  {
-    element: '[aria-label="Recently published"]',
-    popover: {
-      title: "Recently published",
-      description:
-        "Your latest live content, so you always know what students can already see and attempt.",
-    },
-  },
-  {
-    popover: {
-      title: "Where it all happens",
-      description:
-        "Open Quizzes to create a Course or Topic quiz and write or import its questions.",
-    },
-  },
-];
-
-const TEACHER_QUIZZES_STEPS: DriveStep[] = [
-  {
-    popover: {
-      title: "Quizzes",
-      description:
-        "A quiz is a graded bundle of questions. Course Quizzes feed CGPA and the leaderboard; Topic Quizzes are for practice.",
-    },
-  },
-  {
-    element: "main h1",
-    popover: {
-      title: "Your quiz list",
-      description:
-        "Every quiz you have created, with its type, course and publish status.",
-    },
-  },
-  {
-    element: '[aria-label="Filter by type"]',
-    popover: {
-      title: "Filter the list",
-      description:
-        "Jump between Course and Topic quizzes, or filter by course, without scrolling.",
-    },
-  },
-  {
-    popover: {
-      title: "Open a quiz to build it",
-      description:
-        "Click any quiz to reach its builder, where you attach questions and publish it to students.",
-    },
-  },
-];
-
-const TEACHER_BUILDER_STEPS: DriveStep[] = [
-  {
-    popover: {
-      title: "Quiz builder",
-      description:
-        "Set the rules on the left (time limit, pass mark, week), then attach the questions that make up the quiz.",
-    },
-  },
-  {
-    element: "main h1",
-    popover: {
-      title: "Quiz title",
-      description:
-        "Your quiz and its current progress — keep an eye on the attached count.",
-    },
-  },
-  {
-    element: '[aria-label="Question source"]',
-    popover: {
-      title: "Attach in bulk",
-      description:
-        "The Available bank hides questions already attached. Tick several rows and attach them in one click — no more one-by-one.",
-    },
-  },
-  {
-    popover: {
-      title: "Switch to Attached",
-      description:
-        "Use the Attached tab to review what is in the quiz, and remove questions in bulk if you change your mind.",
-    },
-  },
-  {
-    popover: {
-      title: "Ready to publish",
-      description:
-        "When every requirement is met the banner turns green. Publishing is permanent — students see it immediately.",
-    },
-  },
-];
-
-const TEACHER_TOPICS_STEPS: DriveStep[] = [
-  {
-    popover: {
-      title: "Topics",
-      description:
-        "Group your questions under topics within each course to keep the bank organised.",
-    },
-  },
-  {
-    element: "main h1",
-    popover: {
-      title: "Course topics",
-      description: "Create and manage the topics used to tag and filter questions.",
-    },
-  },
-  {
-    popover: {
-      title: "Ready when you are",
-      description:
-        "Use the navigation to switch between Dashboard, Topics, Quizzes, Results and Videos.",
-    },
-  },
-];
-
-function teacherStepsFor(pathname: string): { key: string; steps: DriveStep[] } | null {
-  if (pathname === "/teacher")
-    return { key: "teacher.dashboard", steps: TEACHER_DASH_STEPS };
-  if (pathname === "/teacher/quizzes")
-    return { key: "teacher.quizzes", steps: TEACHER_QUIZZES_STEPS };
-  if (pathname.startsWith("/teacher/quizzes/"))
-    return { key: "teacher.quiz-builder", steps: TEACHER_BUILDER_STEPS };
-  if (pathname === "/teacher/topics")
-    return { key: "teacher.topics", steps: TEACHER_TOPICS_STEPS };
-  return null;
-}
+import { teacherGuideFor } from "@/lib/tours/page-guides";
 
 function TeacherSidebar() {
   const pathname = usePathname();
@@ -258,7 +116,7 @@ export default function TeacherLayout({
   children: React.ReactNode;
 }>) {
   const pathname = usePathname();
-  const tour = teacherStepsFor(pathname);
+  const tour = teacherGuideFor(pathname);
   return (
     <RequireRole roles={["teacher", "admin"]}>
       <div
@@ -308,6 +166,14 @@ export default function TeacherLayout({
                 <TeacherTopTabs items={TEACHER_NAV_ITEMS} />
               </div>
               <div className="ml-auto flex items-center gap-1.5">
+                {tour ? (
+                  <OneTimeTour
+                    key={tour.key}
+                    tourKey={tour.key}
+                    steps={tour.steps}
+                    autoStart={tour.autoStart}
+                  />
+                ) : null}
                 <span className="lg:hidden">
                   <ThemeToggle />
                 </span>
@@ -324,7 +190,6 @@ export default function TeacherLayout({
           <TeacherBottomNav items={TEACHER_NAV_ITEMS} />
         </div>
       </div>
-      {tour ? <OneTimeTour tourKey={tour.key} steps={tour.steps} /> : null}
     </RequireRole>
   );
 }
