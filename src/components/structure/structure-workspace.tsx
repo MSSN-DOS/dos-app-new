@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
@@ -314,7 +315,7 @@ export function StructureWorkspace() {
     row: { id: number; name?: string; value?: number },
   ): StructureNode => ({ kind, id: row.id, title: row.name ?? row.value + "L" });
   return (
-    <div className="flex h-[calc(100dvh-8rem)] min-h-[32rem] flex-col gap-5 text-ink">
+    <div className="flex h-[calc(100dvh-5rem)] min-h-[32rem] flex-col gap-3 pb-20 md:h-[calc(100dvh-8rem)] md:gap-5 md:pb-0 text-ink">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="font-mono text-[11px] uppercase tracking-widest text-brand">
@@ -365,10 +366,11 @@ export function StructureWorkspace() {
       </div>
       <div className="grid min-h-0 flex-1 overflow-hidden rounded-2xl border border-line bg-panel md:grid-cols-[300px_minmax(0,1fr)]">
         <aside
-          className={`min-h-0 overflow-y-auto border-r border-line p-3 ${mobileDetail ? "hidden md:block" : ""}`}
+          className={`min-h-0 overflow-hidden border-r border-line ${mobileDetail ? "hidden md:block" : ""}`}
           aria-label="Structure browser"
         >
-          <div className="sticky top-0 z-10 space-y-2 bg-panel pb-3">
+          <Tabs value={reminders ? "setup" : "all"} onValueChange={value => { setReminders(value === "setup"); setSearch(""); }} className="h-full min-h-0 flex-col gap-0">
+          <div className="relative z-10 shrink-0 space-y-3 border-b border-line bg-panel p-3">
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -376,25 +378,13 @@ export function StructureWorkspace() {
               aria-label="Filter structure"
               className="min-h-11 text-base"
             />
-            <div className="flex gap-1 rounded-xl bg-sunk p-1">
-              <Button
-                variant="ghost"
-                className="min-h-11 flex-1 px-2"
-                aria-pressed={!reminders}
-                onClick={() => setReminders(false)}
-              >
-                Everything
-              </Button>
-              <Button
-                variant="ghost"
-                className="min-h-11 flex-1 px-2"
-                aria-pressed={reminders}
-                onClick={() => setReminders(true)}
-              >
-                Setup reminders
-              </Button>
-            </div>
+            <TabsList aria-label="Structure filters" variant="line" className="h-auto! min-h-11 w-full rounded-none border-b border-line bg-transparent p-0">
+              <TabsTrigger value="all" className="h-11 rounded-none border-0 border-b-2 border-transparent text-base shadow-none after:hidden data-[state=active]:border-brand data-[state=active]:text-brand data-[state=active]:shadow-none">Everything</TabsTrigger>
+              <TabsTrigger value="setup" className="h-11 rounded-none border-0 border-b-2 border-transparent text-base shadow-none after:hidden data-[state=active]:border-brand data-[state=active]:text-brand data-[state=active]:shadow-none">Incomplete setup</TabsTrigger>
+            </TabsList>
           </div>
+          <TabsContent value={reminders ? "setup" : "all"} className="min-h-0 flex-1 overflow-y-auto px-3 pb-3 pt-2 [mask-image:linear-gradient(to_bottom,transparent,black_0.5rem)]">
+          {reminders && <p className="px-3 py-2 text-base text-sub">Faculties without departments and departments without configured levels.</p>}
           {search.trim() ? (
             searchQuery.isPending ? (
               <p role="status" className="p-3 text-sub">
@@ -432,6 +422,8 @@ export function StructureWorkspace() {
               onSelect={selectNode}
             />
           )}
+          </TabsContent>
+          </Tabs>
         </aside>
         <div
           ref={detailRef}
@@ -689,11 +681,13 @@ export function StructureWorkspace() {
       </div>
       <nav
         aria-label="Structure tools"
-        className="grid shrink-0 grid-cols-4 rounded-xl border border-line bg-panel md:hidden"
+        className="fixed inset-x-4 bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-30 grid grid-cols-4 rounded-xl border border-line bg-panel shadow-sm md:hidden"
       >
         <Button
           variant="ghost"
-          className="min-h-14 flex-col gap-1 px-1"
+          className="min-h-14 flex-col gap-1 px-1 data-[active=true]:bg-brand/10 data-[active=true]:text-brand"
+          aria-current={!reminders && !mobileDetail ? "page" : undefined}
+          data-active={!reminders && !mobileDetail}
           onClick={() => {
             setSearch("");
             setReminders(false);
@@ -705,7 +699,7 @@ export function StructureWorkspace() {
         </Button>
         <Button
           variant="ghost"
-          className="min-h-14 flex-col gap-1 px-1"
+          className="min-h-14 flex-col gap-1 px-1 data-[active=true]:bg-brand/10 data-[active=true]:text-brand"
           onClick={() => setPalette(true)}
         >
           <Search className="size-4" />
@@ -713,7 +707,9 @@ export function StructureWorkspace() {
         </Button>
         <Button
           variant="ghost"
-          className="min-h-14 flex-col gap-1 px-1"
+          className="min-h-14 flex-col gap-1 px-1 data-[active=true]:bg-brand/10 data-[active=true]:text-brand"
+          aria-current={reminders && !mobileDetail ? "page" : undefined}
+          data-active={reminders && !mobileDetail}
           onClick={() => {
             setSearch("");
             setReminders(true);
@@ -725,7 +721,7 @@ export function StructureWorkspace() {
         </Button>
         <Button
           variant="ghost"
-          className="min-h-14 flex-col gap-1 px-1"
+          className="min-h-14 flex-col gap-1 px-1 data-[active=true]:bg-brand/10 data-[active=true]:text-brand"
           onClick={() => {
             setSearch("");
             setPalette(true);

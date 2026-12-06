@@ -278,7 +278,7 @@ function QuestionCard({
       </div>
       <CollapsibleContent>
         <RichTextToolbarProvider initialEditorId={`${prefix}-body`}>
-          <fieldset disabled={readOnly} className="space-y-4 p-3 sm:p-5">
+          <fieldset disabled={readOnly} className="min-w-0 space-y-4 p-3 sm:p-5">
             <Tabs
               value={typeLabel === "True / False" ? "true_false" : q.questionType}
               onValueChange={(type) => {
@@ -363,7 +363,7 @@ function QuestionCard({
             />
             {fieldErrors("bodyRichText")}
             {(q.questionType === "options" || q.questionType === "multi_answer") && (
-              <fieldset className="space-y-3">
+              <fieldset className="min-w-0 space-y-3">
                 <legend className="mb-2 text-base font-semibold text-ink">
                   {q.questionType === "multi_answer"
                     ? "Options — select all correct answers"

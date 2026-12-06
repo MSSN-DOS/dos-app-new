@@ -572,7 +572,7 @@ export function QuizBuilderEditor({
         <TabsList
           variant="line"
           aria-label="Quiz sections"
-          className="flex min-h-12 w-full justify-start gap-1 border-b border-line p-0"
+          className="flex h-auto! min-h-12 min-w-0 w-full max-w-full justify-start gap-1 overflow-x-auto border-b border-line p-0"
         >
           {[
             ["questions", "Questions"],
