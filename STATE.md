@@ -579,3 +579,9 @@ Board request (2026-11-15): port the three loading states from the supplied refe
 ## PR14–16 integration (2026-11-29)
 
 Unified admin Structure navigation replaces the chevron and separate Topics link. Conflicts preserve the newer Quiz Studio controls, topic defaults, flexible counts and weekly generation guards. Updated the builder integration test for the supported Options choice. Full integrated suite: 1,418 tests pass across 133 files.
+
+## P22 — Mobile structure and formula navigation
+
+- [x] Separate fixed Structure search/filter header from the faded scrolling list. Replace ambiguous reminders with Incomplete setup, explanatory text, selected tabs and a lower safe-area-aware mobile toolbar.
+- [x] Use one-row formula subject tabs with an underline, a visible fx active state and an associated panel; remove duplicate footer shortcuts while preserving Symbols insertion.
+- [x] Remove fieldset intrinsic minimum-width overflow and bound quiz section tab scrolling on narrow screens. Browser geometry reviewed at 338 and 451 CSS px using browser zoom.

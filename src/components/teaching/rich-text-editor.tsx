@@ -33,7 +33,7 @@ import { hasRichTextContent, sanitizeRichText } from "@/lib/sanitize";
 import { cn } from "@/lib/utils";
 import { richTextExtensions } from "./rich-text-extensions";
 import { sciencePalettes } from "@/lib/quizzes/science-palettes";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { InlineGap, gapEditorHtml, gapStorageHtml } from "./inline-gap";
 import { resizeQuizImage } from "@/lib/quizzes/resize-image";
 import {
@@ -93,7 +93,9 @@ export function RichTextEditor({
         role: "textbox",
         "aria-label": label,
         "aria-multiline": "true",
-        class: compact ? "dos-rich-text min-h-11 px-2 py-2 text-base focus:outline-none" : "dos-rich-text min-h-32 p-3 text-base focus:outline-none",
+        class: compact
+          ? "dos-rich-text min-h-11 px-2 py-2 text-base focus:outline-none"
+          : "dos-rich-text min-h-32 p-3 text-base focus:outline-none",
       },
       handlePaste: (_view, event) => {
         const item = Array.from(event.clipboardData?.items ?? []).find((entry) =>
@@ -306,12 +308,19 @@ export function RichTextEditor({
             <Button
               type="button"
               variant="ghost"
-              className="size-11 shrink-0 p-0 font-serif text-lg italic"
+              className={cn(
+                "size-11 shrink-0 p-0 font-serif text-lg italic",
+                mathPanel && "bg-brand/10 text-brand ring-1 ring-inset ring-brand/30",
+              )}
               aria-label="Math and science"
               title="Math and science"
               aria-expanded={mathPanel}
+              aria-pressed={mathPanel}
               onMouseDown={(event) => event.preventDefault()}
-              onClick={() => { setPalette("math"); setMathPanel(!mathPanel); }}
+              onClick={() => {
+                setPalette("math");
+                setMathPanel(!mathPanel);
+              }}
             >
               fx
             </Button>
@@ -352,6 +361,7 @@ export function RichTextEditor({
               through it; Enter returns to your question.
             </p>
             <Tabs
+              className="min-w-0 w-full max-w-full flex-col"
               value={palette}
               onValueChange={(value) => {
                 if (
@@ -365,72 +375,79 @@ export function RichTextEditor({
             >
               <TabsList
                 aria-label="Template subject"
-                className="grid h-auto w-full grid-cols-2 sm:grid-cols-4"
+                variant="line"
+                className="h-auto! min-h-11 min-w-0 w-full max-w-full justify-start overflow-x-auto rounded-none border-b border-line p-0"
               >
                 {(["math", "physics", "chemistry", "symbols"] as const).map((key) => (
                   <TabsTrigger
                     value={key}
                     key={key}
-                    className="min-h-11 text-base capitalize"
+                    className="h-11 flex-none shrink-0 rounded-none border-0 border-b-2 border-transparent px-3 text-base capitalize shadow-none after:hidden data-[state=active]:border-brand data-[state=active]:bg-transparent data-[state=active]:text-brand data-[state=active]:shadow-none"
                   >
                     {key}
                   </TabsTrigger>
                 ))}
               </TabsList>
+              <TabsContent value={palette} className="min-w-0 space-y-2">
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {scienceTemplates
+                    .filter((template) => template.group === palette)
+                    .map((template) => (
+                      <Button
+                        key={template.id}
+                        type="button"
+                        variant="outline"
+                        aria-label={`Insert ${template.label} template`}
+                        title={template.label}
+                        className="h-auto min-h-11 min-w-0 overflow-hidden p-2"
+                        onMouseDown={(event) => event.preventDefault()}
+                        onPointerDown={(event) => event.preventDefault()}
+                        onClick={() => {
+                          insertMath(
+                            template.pattern.replace(/%\d+%/g, "\\placeholder{}"),
+                          );
+                        }}
+                      >
+                        <span
+                          className="max-w-full overflow-x-auto"
+                          aria-hidden="true"
+                          dangerouslySetInnerHTML={{
+                            __html: katex.renderToString(
+                              templateLatex(
+                                template.id,
+                                template.slots.map(() => "x"),
+                              ),
+                              {
+                                trust: false,
+                                throwOnError: false,
+                                maxExpand: 1000,
+                                maxSize: 20,
+                              },
+                            ),
+                          }}
+                        />
+                      </Button>
+                    ))}
+                </div>
+                {palette === "symbols" && (
+                  <div className="grid grid-cols-4 gap-2">
+                    {sciencePalettes.symbols.map((item) => (
+                      <Button
+                        key={item.label}
+                        variant="outline"
+                        type="button"
+                        className="min-h-11 min-w-0 text-base"
+                        onMouseDown={(event) => event.preventDefault()}
+                        onPointerDown={(event) => event.preventDefault()}
+                        onClick={() => insertMath(item.latex)}
+                      >
+                        {item.label}
+                      </Button>
+                    ))}
+                  </div>
+                )}
+              </TabsContent>
             </Tabs>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {scienceTemplates
-                .filter((template) => template.group === palette)
-                .map((template) => (
-                  <Button
-                    key={template.id}
-                    type="button"
-                    variant="outline"
-                    aria-label={`Insert ${template.label} template`}
-                    title={template.label}
-                    className="h-auto min-h-11 min-w-0 overflow-hidden p-2"
-                    onMouseDown={(event) => event.preventDefault()}
-                    onPointerDown={(event) => event.preventDefault()}
-                    onClick={() => {
-                      insertMath(template.pattern.replace(/%\d+%/g, "\\placeholder{}"));
-                    }}
-                  >
-                    <span
-                      className="max-w-full overflow-x-auto"
-                      aria-hidden="true"
-                      dangerouslySetInnerHTML={{
-                        __html: katex.renderToString(
-                          templateLatex(
-                            template.id,
-                            template.slots.map(() => "x"),
-                          ),
-                          {
-                            trust: false,
-                            throwOnError: false,
-                            maxExpand: 1000,
-                            maxSize: 20,
-                          },
-                        ),
-                      }}
-                    />
-                  </Button>
-                ))}
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {sciencePalettes[palette].map((item) => (
-                <Button
-                  key={item.label}
-                  variant="outline"
-                  type="button"
-                  className="min-h-11 text-base"
-                  onMouseDown={(event) => event.preventDefault()}
-                  onPointerDown={(event) => event.preventDefault()}
-                  onClick={() => insertMath(item.latex)}
-                >
-                  {item.label}
-                </Button>
-              ))}
-            </div>
           </div>
         )}
       </RichTextTools>
@@ -455,7 +472,21 @@ export function RichTextEditor({
         </p>
       )}
       {gapAnswers && !readOnly && (
-        <Button type="button" variant="ghost" className="min-h-11 text-base" onMouseDown={event => event.preventDefault()} onClick={() => { editor?.chain().focus().insertContent({ type: "inlineGap", attrs: { answer: "" } }).run(); }}>Insert gap [ ]</Button>
+        <Button
+          type="button"
+          variant="ghost"
+          className="min-h-11 text-base"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => {
+            editor
+              ?.chain()
+              .focus()
+              .insertContent({ type: "inlineGap", attrs: { answer: "" } })
+              .run();
+          }}
+        >
+          Insert gap [ ]
+        </Button>
       )}
       {clickToEdit && !compact && !expanded && (
         <div className="border-t p-1">
@@ -480,7 +511,12 @@ export function RichTextEditor({
         if (editing || fullscreen) toolbar?.activate(id);
       }}
     >
-      <Label className={compact ? "sr-only" : undefined} htmlFor={editing ? id : `${id}-edit`}>{label}</Label>
+      <Label
+        className={compact ? "sr-only" : undefined}
+        htmlFor={editing ? id : `${id}-edit`}
+      >
+        {label}
+      </Label>
       {!fullscreen &&
         (editing ? (
           content(false)
@@ -489,7 +525,12 @@ export function RichTextEditor({
             id={`${id}-edit`}
             type="button"
             variant="outline"
-            className={cn("h-auto w-full justify-start whitespace-normal text-left text-base", compact ? "min-h-11 border-0 bg-transparent px-2 py-2 shadow-none" : "min-h-24 p-3")}
+            className={cn(
+              "h-auto w-full justify-start whitespace-normal text-left text-base",
+              compact
+                ? "min-h-11 border-0 bg-transparent px-2 py-2 shadow-none"
+                : "min-h-24 p-3",
+            )}
             aria-label={`Edit ${label}`}
             onClick={() => {
               if (!readOnly) setEditing(true);

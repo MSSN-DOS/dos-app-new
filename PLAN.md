@@ -326,3 +326,7 @@ Keep real shared levels and all four course scopes rather than imposing a new hi
 - **P18-4** Endpoint, scope, batch and component regression coverage; full test suite,
   lint, typecheck and production build. Document any unverified deployment checks.
 
+
+## P22 — Mobile structure and formula navigation
+
+Repair the reported Structure scroll clipping, filter selection and bottom-toolbar placement. Keep formula categories on one row, use clear tab and fx states, remove duplicate shortcuts and constrain intrinsic fieldset sizing. Verify affected components, typecheck, lint, build and browser geometry.
