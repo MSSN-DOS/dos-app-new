@@ -25,7 +25,7 @@ type ChoiceKind = BankQuestionKind | QuestionPreset;
 
 export const BANK_TYPE_LABELS: Record<ChoiceKind, string> = {
   true_false: "True or False",
-  options: "Multiple choice",
+  options: "Options",
   fill_in_gap: "Fill in the gap",
   passage: "Passage",
   essay: "Essay",
@@ -75,7 +75,6 @@ export function BankTypeDialog({
   open,
   onOpenChange,
   onChoose,
-  allowPassage = true,
   extended = false,
   onChooseExtended,
 }: {
@@ -112,7 +111,7 @@ export function BankTypeDialog({
         </DialogClose>
         <div className="grid min-h-0 auto-rows-max gap-2 overflow-y-auto overscroll-contain px-4 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:grid-cols-2 sm:gap-3 sm:p-6">
           {choices
-            .filter((choice) => allowPassage || choice.kind !== "passage")
+            .filter((choice) => ["options", "fill_in_gap", "true_false"].includes(choice.kind))
             .filter(
               (choice) =>
                 extended || (choice.kind !== "multi_answer" && choice.kind !== "numeric"),

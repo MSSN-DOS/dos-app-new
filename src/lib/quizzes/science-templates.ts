@@ -234,3 +234,25 @@ export function scienceTemplateValues(raw: string): string[] | null {
     return null;
   }
 }
+
+/** Upgrade saved slot-based templates to editable LaTeX without losing empty slots. */
+export function scienceTemplateEditorHtml(html: string): string {
+  return html.replace(
+    /<span data-type="inline-math" data-latex="[^"]*" data-science-template="([^"]*)" data-science-values="([^"]*)"><\/span>/g,
+    (node, id: string, raw: string) => {
+      const template = scienceTemplates.find((entry) => entry.id === id);
+      const values = scienceTemplateValues(raw);
+      if (!template || !values) return node;
+      const latex = template.pattern.replace(
+        /%(\d+)%/g,
+        (_match, index: string) => values[Number(index)]?.trim() || "\\placeholder{}",
+      );
+      const attribute = latex
+        .replaceAll("&", "&amp;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;");
+      return `<span data-type="inline-math" data-latex="${attribute}"></span>`;
+    },
+  );
+}
