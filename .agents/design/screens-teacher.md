@@ -115,20 +115,54 @@ FRAME: Quizzes
   LIST ROW: "Mass Transfer — Practice" | Topic Quiz | CHE 301 | Draft pill | [Edit]
   LIST ROW: "Course Quiz — Week 4" | Course Quiz | CHE 301 | Published pill | [Edit]
 
-FRAME: New Quiz (modal, then routes to /teacher/quizzes/[id] for full config)
-  ACTION ROW: [Topic Quiz] [Course Quiz]  -- type choice
-  FIELD: Course or JAMB Subject -> [ select ]
-  FIELD (Topic Quiz only): Topic -> [ select ]
-  ACTION ROW: [Create & continue: primary]
+FRAME: New Quiz (sheet on phones, centred dialog from md up, then routes to /teacher/quizzes/[id] for full config)
+  SECTION "Quiz basics": Title -> [ text ]; Quiz type -> [Course | Topic]
+  SECTION "Scope & schedule": For -> [Students | Aspirants] (course only)
+                              Course / JAMB Subject -> [ select ]
+                              Topic -> [ select ] (Topic Quiz only)
+                              Week -> [ date, prefilled to the next Saturday ]
+  SUMMARY: title | scope line | "Question builder opens next"
+  ACTION ROW: [Cancel] [Create & continue: primary]
 ```
 
-**Data / API:** `GET /api/teacher/quizzes?type=&courseId=`, `POST /api/teacher/quizzes` (creates a draft shell, redirects to the builder).
+**P12-10 amendment (2026-11-16):** shared with `/admin/quizzes`. The Teacher header
+uses compact icon links with screen-reader labels below 960px to prevent tablet
+overflow. Compact linked
+rows wrap title, type, subject, question count and status on phones; column labels
+appear on desktop. Search and All / Course / Topic / Drafts tabs combine with a
+course filter before pagination. New Quiz uses a bottom sheet on phones and a
+centered dialog on larger screens, with labelled 44px inputs and choices. Subject
+and topic loading/errors have retry controls. JAMB uses Course Quiz because topics
+are course-scoped. No visibility, payment, social or upgrade controls are added.
+
+**Create-flow pass (2026-11-19):** the sheet was rebuilt in the Quizboot two-section
+shape — brand header, numbered "Quiz basics" and "Scope & schedule" sections,
+segmented quiz-type and academic-track radios with arrow-key navigation, the weekly
+Course Quiz preselected with `weekStart` on the next Saturday, a live summary card
+and a sticky Cancel / Create footer. Choosing Topic forces course scope and clears
+any JAMB subject, so the impossible Topic + Aspirant combination is unreachable.
+Readiness reuses `quizCreateSchema` instead of a hand-written check, and catalogue
+and topic failures each carry their own Retry. Component tests live in
+`new-quiz-dialog.test.tsx`.
+
+**Data / API:** `GET /api/teacher/quizzes?search=&type=&status=&courseId=&page=&pageSize=`, `POST /api/teacher/quizzes` (creates a draft shell, redirects to the builder). Shared Zod filters validate requests; search matches literal title text and preserves teacher ownership.
 
 **States:** loading · empty · error.
 
 ---
 
 ### `/teacher/quizzes/[id]` — Quiz builder
+- **P12-11 expansion:** Add question is a floating shadcn dropdown containing the
+  five existing authoring types plus Multi-answer, Numeric, Question bank and Bulk
+  paste. All entries must lead to functional editors/actions. New quiz keeps the
+  responsive create sheet and DOS's required academic fields. Drafts autosave with
+  real status and no lost edits; title is editable in the header. Add question-level
+  shuffle, limited attempts, math/chemistry palettes, released-data charts and
+  durations, and a teacher-only question-paper view with Print/PDF and answer key.
+  Unpublish hides new access, lets started attempts finish, and permanently locks
+  attempted questions/settings. Republish restores access to the same content.
+  The updated spec uses one active-field toolbar, inline gap answer boxes, editable
+  science slots, More/Advanced panels, and paginated A4 papers with direct PDF download.
 - **Task:** P3-5, rebuilt in P12-8 (also used at `/admin/quizzes/[id]`).
 - **Purpose:** Write quiz details and questions, configure settings, preview the student experience, and save a draft or publish.
 
@@ -154,7 +188,19 @@ FRAME: Quiz Builder — Draft / Published                         [Preview]
 
 **States:** loading/retry, empty questions with CTA, uploading/error, saving/saved/error, invalid draft fields, strict publish blockers, stale-revision conflict, preview introduction/questions/completion, published lock, essay-grading loading/empty/error/saving. Course Quizzes still require exactly 50 questions; passages count their sub-questions. Drafts tolerate unfinished questions and schedules.
 
-**Layout/accessibility:** single column on phones, details/questions plus settings column on desktop. All controls have labels, focus states and 44px targets; dialogs use shadcn focus management. Reorder has keyboard sensors and explicit move buttons. Rich text reuses Tiptap/KaTeX with full formatting, safe private images and fullscreen editing. Both themes use the existing tokens. Signed-in-only access is fixed; Public/Private controls are omitted. Results remain held until manual grading finishes and an Admin releases them. No premium, payment, social, AI-banner or add-on UI.
+**P12-10 layout amendment (2026-11-16):** Questions / Settings / Results shadcn
+tabs preserve the draft payload outside tab content. Questions shows a live count,
+marks and exact duration summary above the cards on phones, alongside them on
+desktop. Saved cards start collapsed; new cards expand, with separate wrapping
+reorder/duplicate/delete actions. Settings holds details and the grouped settings
+panel. Results embeds `GET /api/teacher/results/[quizId]` and manual essay grading
+for published quizzes; drafts show an empty state. Admin availability controls stay
+under Settings. The shared Add Question chooser has a fixed header and scrolling
+single column on phones, two columns in a centered desktop dialog, safe-area
+padding, a 44px close control and the manually graded Essay badge. The question-bank
+picker also uses a phone sheet. Save draft / Publish sits above mobile navigation.
+
+**Layout/accessibility:** single column on phones, enhanced at larger widths. All controls have labels, focus states and 44px targets; dialogs use shadcn focus management. Reorder has keyboard sensors and explicit move buttons. Rich text reuses Tiptap/KaTeX with full formatting, safe private images and fullscreen editing. Both themes use the existing tokens. Signed-in-only access is fixed; Public/Private controls are omitted. Results remain held until manual grading finishes and an Admin releases them. No premium, payment, social, AI-banner or add-on UI.
 
 ---
 
