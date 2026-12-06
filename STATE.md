@@ -585,3 +585,8 @@ Unified admin Structure navigation replaces the chevron and separate Topics link
 - [x] Separate fixed Structure search/filter header from the faded scrolling list. Replace ambiguous reminders with Incomplete setup, explanatory text, selected tabs and a lower safe-area-aware mobile toolbar.
 - [x] Use one-row formula subject tabs with an underline, a visible fx active state and an associated panel; remove duplicate footer shortcuts while preserving Symbols insertion.
 - [x] Remove fieldset intrinsic minimum-width overflow and bound quiz section tab scrolling on narrow screens. Browser geometry reviewed at 338 and 451 CSS px using browser zoom.
+
+## P23 — Create a topic during quiz setup
+
+- [x] Add + New Topic to the course-scoped topic dropdown, including empty courses. Inline title/create/cancel form uses shared validation and existing authenticated topic endpoint; automatically select the created topic without losing quiz fields. Preserve new selections across list refresh and retain input on errors.
+- Verification: 26 focused component/endpoint tests pass; no schema changes or direct database writes.

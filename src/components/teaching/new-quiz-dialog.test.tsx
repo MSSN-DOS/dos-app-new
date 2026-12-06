@@ -184,3 +184,83 @@ describe("new quiz setup", () => {
     expect(mocks.refetchSubjects).toHaveBeenCalledOnce();
   });
 });
+
+describe("create a topic from quiz setup", () => {
+  it("allows the first topic in a course and selects it for the quiz", async () => {
+    mocks.apiFetch.mockImplementation((url: string, init?: { method?: string }) =>
+      Promise.resolve(
+        url === "/teacher/topics" && init?.method === "POST"
+          ? { id: 32, title: "Vectors", courseId: 10 }
+          : url.startsWith("/teacher/topics")
+            ? { data: [] }
+            : { id: 41 },
+      ),
+    );
+    mount();
+    fireEvent.change(screen.getByLabelText("Title"), {
+      target: { value: "Vector practice" },
+    });
+    fireEvent.click(screen.getByRole("combobox", { name: "Course" }));
+    fireEvent.click(
+      screen.getByRole("option", { name: "MAT 101 — General Mathematics" }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "Topic" })).toBeEnabled(),
+    );
+    fireEvent.click(screen.getByRole("combobox", { name: "Topic" }));
+    fireEvent.click(screen.getByRole("option", { name: /New Topic/ }));
+    expect(screen.getByRole("button", { name: "Create topic" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("New topic title"), {
+      target: { value: " Vectors " },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create topic" }));
+    await waitFor(() =>
+      expect(screen.queryByLabelText("New topic title")).not.toBeInTheDocument(),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "Topic" })).toHaveTextContent(
+        "Vectors",
+      ),
+    );
+    const topicCall = mocks.apiFetch.mock.calls.find(
+      ([url, init]) => url === "/teacher/topics" && init?.method === "POST",
+    );
+    expect(JSON.parse(topicCall?.[1].body)).toEqual({ courseId: 10, title: "Vectors" });
+    fireEvent.click(screen.getByRole("button", { name: /Create & continue/ }));
+    await waitFor(() => expect(mocks.push).toHaveBeenCalledWith("/admin/quizzes/41"));
+    const quizCall = mocks.apiFetch.mock.calls.find(
+      ([url]) => url === "/teacher/quizzes",
+    );
+    expect(JSON.parse(quizCall?.[1].body)).toMatchObject({ courseId: 10, topicId: 32 });
+  });
+  it("keeps the quiz draft and topic title when creation fails", async () => {
+    mocks.apiFetch.mockImplementation((url: string, init?: { method?: string }) =>
+      url === "/teacher/topics" && init?.method === "POST"
+        ? Promise.reject(new Error("A topic with this title already exists"))
+        : Promise.resolve({ data: [] }),
+    );
+    mount();
+    fireEvent.change(screen.getByLabelText("Title"), {
+      target: { value: "Keep my draft" },
+    });
+    fireEvent.click(screen.getByRole("combobox", { name: "Course" }));
+    fireEvent.click(
+      screen.getByRole("option", { name: "MAT 101 — General Mathematics" }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "Topic" })).toBeEnabled(),
+    );
+    fireEvent.click(screen.getByRole("combobox", { name: "Topic" }));
+    fireEvent.click(screen.getByRole("option", { name: /New Topic/ }));
+    fireEvent.change(screen.getByLabelText("New topic title"), {
+      target: { value: "Vectors" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create topic" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "A topic with this title already exists",
+    );
+    expect(screen.getByLabelText("Title")).toHaveValue("Keep my draft");
+    expect(screen.getByLabelText("New topic title")).toHaveValue("Vectors");
+    expect(mocks.push).not.toHaveBeenCalled();
+  });
+});

@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowRight,
+  Plus,
   BookOpenCheck,
   CalendarDays,
   GraduationCap,
@@ -29,6 +30,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  SelectSeparator,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
@@ -36,6 +38,7 @@ import { useAuthoringSubjects } from "@/components/teaching/use-authoring-subjec
 import { ApiError, apiFetch } from "@/lib/auth/client-fetch";
 import { isSaturday, nextSaturday } from "@/lib/quizzes/saturday";
 import { cn } from "@/lib/utils";
+import { topicCreateSchema, type TopicCreateInput } from "@/lib/validation/topics";
 import { quizCreateSchema, type QuizCreateInput } from "@/lib/validation/quizzes";
 
 type QuizType = "topic" | "course";
@@ -158,6 +161,9 @@ export function NewQuizForm({
   const [courseId, setCourseId] = useState("");
   const [subjectId, setSubjectId] = useState("");
   const [topicId, setTopicId] = useState("");
+  const [addingTopic, setAddingTopic] = useState(false);
+  const [topicTitle, setTopicTitle] = useState("");
+  const [createdTopics, setCreatedTopics] = useState<TopicOption[]>([]);
   const [weekStart, setWeekStart] = useState(() => nextSaturday());
   const [error, setError] = useState("");
 
@@ -169,6 +175,44 @@ export function NewQuizForm({
       ),
     enabled: quizType === "topic" && track === "course" && courseId !== "",
   });
+
+  const topicMutation = useMutation({
+    mutationFn: (input: TopicCreateInput) =>
+      apiFetch<TopicOption>("/teacher/topics", {
+        method: "POST",
+        body: JSON.stringify(topicCreateSchema.parse(input)),
+      }),
+    onSuccess: (topic, input) => {
+      setCreatedTopics((old) => [...old.filter((row) => row.id !== topic.id), topic]);
+      const key = ["teacher", "topics", String(input.courseId)];
+      queryClient.setQueryData<TopicOption[]>(key, (old) =>
+        [...(old ?? []).filter((row) => row.id !== topic.id), topic].sort((a, b) =>
+          a.title.localeCompare(b.title),
+        ),
+      );
+      void queryClient.invalidateQueries({ queryKey: key });
+      void queryClient.invalidateQueries({ queryKey: ["structure"] });
+      if (String(input.courseId) === courseId && quizType === "topic") {
+        setTopicId(String(topic.id));
+        setAddingTopic(false);
+        setTopicTitle("");
+      }
+      toast.success("Topic created");
+    },
+  });
+  // Keep a just-created selection visible even when the list endpoint's first page excludes it.
+  const topicOptions = [
+    ...new Map(
+      [
+        ...(topicsQuery.data ?? []),
+        ...createdTopics.filter((topic) => String(topic.courseId) === courseId),
+      ].map((topic) => [topic.id, topic]),
+    ).values(),
+  ].sort((a, b) => a.title.localeCompare(b.title));
+  const newTopic = topicCreateSchema.safeParse({ courseId, title: topicTitle });
+  const addTopic = () => {
+    if (newTopic.success && !topicMutation.isPending) topicMutation.mutate(newTopic.data);
+  };
 
   const createMutation = useMutation({
     mutationFn: (body: QuizCreateInput) =>
@@ -200,6 +244,8 @@ export function NewQuizForm({
   const parsedCreate = quizCreateSchema.safeParse(createPayload);
   const weekOk = isSaturday(weekStart);
   const ready =
+    !addingTopic &&
+    !topicMutation.isPending &&
     !subjectsPending &&
     !subjectsError &&
     !(quizType === "topic" && topicsQuery.isError) &&
@@ -207,6 +253,8 @@ export function NewQuizForm({
 
   function changeQuizType(next: QuizType) {
     setQuizType(next);
+    setAddingTopic(false);
+    setTopicTitle("");
     setError("");
     setTopicId("");
 
@@ -224,6 +272,8 @@ export function NewQuizForm({
 
   function changeTrack(next: Track) {
     setTrack(next);
+    setAddingTopic(false);
+    setTopicTitle("");
     setError("");
     setTopicId("");
     if (next === "course") setSubjectId("");
@@ -362,6 +412,9 @@ export function NewQuizForm({
                 value={courseId}
                 onValueChange={(value) => {
                   setCourseId(value);
+                  setAddingTopic(false);
+                  setTopicTitle("");
+                  topicMutation.reset();
                   setTopicId("");
                   setError("");
                 }}
@@ -446,14 +499,19 @@ export function NewQuizForm({
               <Select
                 value={topicId}
                 onValueChange={(value) => {
+                  // Radix may emit an empty native-select value as new options mount.
+                  if (!value) return;
+                  if (value === "new-topic") {
+                    setAddingTopic(true);
+                    topicMutation.reset();
+                    return;
+                  }
                   setTopicId(value);
+                  setAddingTopic(false);
                   setError("");
                 }}
                 disabled={
-                  courseId === "" ||
-                  topicsQuery.isPending ||
-                  topicsQuery.isError ||
-                  (topicsQuery.data ?? []).length === 0
+                  courseId === "" || topicsQuery.isPending || topicMutation.isPending
                 }
               >
                 <SelectTrigger
@@ -469,14 +527,14 @@ export function NewQuizForm({
                           ? "Loading topics…"
                           : topicsQuery.isError
                             ? "Topics unavailable"
-                            : (topicsQuery.data ?? []).length === 0
-                              ? "No topics for this course"
+                            : topicOptions.length === 0
+                              ? "Choose or create a topic"
                               : "Pick a topic"
                     }
                   />
                 </SelectTrigger>
                 <SelectContent className="border-line bg-panel text-ink">
-                  {(topicsQuery.data ?? []).map((topic) => (
+                  {topicOptions.map((topic) => (
                     <SelectItem
                       className="min-h-11 text-base md:text-sm"
                       key={topic.id}
@@ -485,8 +543,64 @@ export function NewQuizForm({
                       {topic.title}
                     </SelectItem>
                   ))}
+                  <SelectSeparator />
+                  <SelectItem value="new-topic" className="min-h-11 text-base text-brand">
+                    <Plus className="size-4" aria-hidden="true" /> New Topic
+                  </SelectItem>
                 </SelectContent>
               </Select>
+              {addingTopic && (
+                <div
+                  role="group"
+                  aria-label="Create topic"
+                  className="mt-3 space-y-3 rounded-xl border border-line bg-canvas p-3"
+                >
+                  <FieldLabel htmlFor="new-topic-title">New topic title</FieldLabel>
+                  <Input
+                    id="new-topic-title"
+                    autoFocus
+                    maxLength={200}
+                    value={topicTitle}
+                    disabled={topicMutation.isPending}
+                    className="min-h-11 text-base"
+                    onChange={(event) => setTopicTitle(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        addTopic();
+                      }
+                    }}
+                  />
+                  {topicMutation.isError && (
+                    <p role="alert" className="text-base text-ruby">
+                      {topicMutation.error.message}
+                    </p>
+                  )}
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      className="min-h-11"
+                      disabled={!newTopic.success || topicMutation.isPending}
+                      onClick={addTopic}
+                    >
+                      {topicMutation.isPending && <Spinner />} Create topic
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="min-h-11"
+                      disabled={topicMutation.isPending}
+                      onClick={() => {
+                        setAddingTopic(false);
+                        setTopicTitle("");
+                        topicMutation.reset();
+                      }}
+                    >
+                      Cancel
+                    </Button>
+                  </div>
+                </div>
+              )}
               {courseId !== "" && topicsQuery.isPending ? (
                 <p role="status" className="mt-1.5 text-base text-sub sm:text-sm">
                   Loading topics for this course…
@@ -512,10 +626,9 @@ export function NewQuizForm({
               {courseId !== "" &&
               !topicsQuery.isPending &&
               !topicsQuery.isError &&
-              (topicsQuery.data ?? []).length === 0 ? (
+              topicOptions.length === 0 ? (
                 <p className="mt-1.5 text-base leading-relaxed sm:text-sm text-faint">
-                  This course has no topics yet. Add a topic first, then return to create
-                  the quiz.
+                  This course has no topics yet. Choose + New Topic to create one here.
                 </p>
               ) : null}
             </div>
