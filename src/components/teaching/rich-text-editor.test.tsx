@@ -254,3 +254,27 @@ describe("function maths in normal option editors", () => {
     expect(screen.getByRole("alert").textContent).toContain("2 arguments");
   });
 });
+
+describe("normal editor blur formatting", () => {
+  it("formats typed fractions, roots, powers and chemistry when leaving an option", async () => {
+    const onChange = vi.fn();
+    render(
+      <RichTextEditor
+        id="typed-option"
+        label="Option typed"
+        value={'<p>$pow(x, 2)$ $sqrt(x)$ $root(3,x)$ $chem("H2O")$</p>'}
+        onChange={onChange}
+        clickToEdit={false}
+      />,
+    );
+    const field = await screen.findByRole("textbox", { name: "Option typed" });
+    fireEvent.focus(field);
+    fireEvent.blur(field, { relatedTarget: document.body });
+    await waitFor(() => expect(onChange).toHaveBeenCalled());
+    const html = onChange.mock.calls.at(-1)?.[0];
+    expect(html).toContain('data-latex="{x}^{2}"');
+    expect(html).toContain("\\sqrt{x}");
+    expect(html).toContain("\\sqrt[3]{x}");
+    expect(html).toContain("\\ce{H2O}");
+  });
+});
