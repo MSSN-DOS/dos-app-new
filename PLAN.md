@@ -247,6 +247,18 @@ Verify auth, validation, empty states, tests, lint and typecheck.
   Remove navigation, tours and page-only editors, redirect old URLs to Quizzes,
   and retain bank data and quiz import.
 
+## Phase 19 — Flexible quiz counts and topic-first creation (2026-11-25)
+
+The user supersedes the original fixed-50 Course Quiz rule: teachers and admins
+may publish either quiz type with any positive number of valid questions.
+P19-1 removes count-specific publish blockers and stores the actual attached count,
+including legacy publish and republish. P19-2 defaults new quiz setup to Topic,
+retains an explicit Course option and preserves the JAMB-track restrictions.
+P19-3 covers both roles and publication paths, validates scoring remains percentage-
+based, and runs the suite, lint and typecheck. No migration or live DB changes.
+Automatic Saturday quiz generation is not part of this patch; source-pool and
+empty-pool behaviour require confirmation before implementation.
+
 ## Explicitly out of scope for MVP (don't build these unless `PLAN.md` is updated to add them)
 
 - Email/SMS notifications
@@ -255,3 +267,62 @@ Verify auth, validation, empty states, tests, lint and typecheck.
 - Multi-select options questions
 - Partial credit on multi-blank fill-in-the-gap
 - Any payment/subscription flow
+
+## Phase 20 — Quiz Studio integration (2026-11-28)
+
+User-approved scope: integrate DOS-Quiz-Studio (1).html into the existing app,
+using DOS tokens and shared components. Preserve authenticated persistence and
+all published/attempted locks. This phase does not implement Saturday generation.
+
+- P20-1 Management and create: simplify list/create layout and retain all actions,
+  loading/error/empty states and Topic defaults.
+- P20-2 Authoring: responsive header, readable question cards, safe type changes,
+  outline navigation and contextual review without overwhelming phone screens.
+- P20-3 Maths: MathLive visual editing inside Tiptap, arrow entry/exit, mobile
+  keyboard, chemistry support and compatible LaTeX serialization.
+- P20-4 Preview/live: consistent responsive question rendering, answer controls,
+  passage/navigation behaviour and held-score protection.
+- P20-5 Draft scope: atomic owner-authorized prepublish course/topic changes,
+  preserving questions and blocking revisions/published/ever-attempted content.
+- P20-6 Verification: tests only for changed components/helpers/endpoints;
+  typecheck, targeted lint, production build and mobile/desktop visual review.
+
+## Phase 21 — Automatic Saturday course quizzes (2026-11-28)
+
+User explicitly requested implementation alongside Quiz Studio. Generate eligible
+current-session/active-semester course quizzes for Saturday 00:00 Africa/Lagos.
+Published manual quizzes win; manual drafts remain untouched. Source published
+topic questions from the preceding week, supplement/fall back to historical
+published objective questions. Target up to 50 questions, never duplicate or
+publish empty content. Keep passage relationships and private image security.
+
+- P21-1 Idempotent generation, per-course isolation, publication provenance and
+  actionable readiness/fallback/missing/error state with generated migration.
+- P21-2 Persist per-attempt sampled question IDs, stable resume and server-side
+  grading restricted to the selected set. Manual quizzes keep existing behaviour.
+- P21-3 CRON_SECRET-authenticated scheduler and admin-authenticated readiness/run
+  endpoints; add a paginated readiness table to existing Score Release.
+- P21-4 Focused endpoint/component/selection/grading tests, typecheck, lint, build.
+  Document deployment secret and migration prerequisites; do not apply production DB.
+
+### P20 follow-up — simplified types and real-browser repair
+
+Limit new quiz authoring/import/generation to the three approved types. Preserve historical questions and attempts. Fix MathLive mount ordering, verify the real editor in the browser, and add scoped regressions.
+
+## Phase 18 — Unified academic structure workspace (2026-11-24)
+
+Implement the approved Structure Studio reference inside the existing Admin shell.
+Keep real shared levels and all four course scopes rather than imposing a new hierarchy.
+
+- **P18-1** One `/admin/structure` workspace with a lazy, paginated browser, details,
+  session selection, global search/command menu, contextual create/edit sheets and mobile
+  Browse/Search/Setup/New controls. URL state holds selection and related-list pages.
+- **P18-2** Authenticated workspace reads and atomic course-copy/bulk-topic operations.
+  Copy scope and optionally topic titles to another session; never copy quizzes. Share
+  transaction locking with ordinary course/topic writes to protect duplicate checks.
+- **P18-3** Preserve quiz previews, deletion reference guards, loading/error/empty states,
+  unsaved-edit protection and legacy-link redirects; retain Teacher Topics. Database
+  pagination bounds detail lists. No schema changes or migrations.
+- **P18-4** Endpoint, scope, batch and component regression coverage; full test suite,
+  lint, typecheck and production build. Document any unverified deployment checks.
+

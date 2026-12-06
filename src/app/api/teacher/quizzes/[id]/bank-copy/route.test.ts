@@ -19,7 +19,7 @@ const quiz = { id: 1, createdBy: 1, status: "draft", courseId: 3, jambSubjectId:
 const row = {
   id: 10,
   createdBy: 1,
-  questionType: "essay",
+  questionType: "options",
   bodyRichText: "Explain",
   courseId: 3,
   jambSubjectId: null,
@@ -49,7 +49,7 @@ describe("reuse a bank document", () => {
       ).toBe(error instanceof UnauthorizedError ? 401 : 403);
     },
   );
-  it("copies an essay with an independent identity", async () => {
+  it("copies an options question with an independent identity", async () => {
     stubSelect(db, [[quiz], [], [row], [], []]);
     const res = await POST(
       jsonRequest("http://localhost/x", "POST", { questionId: 10 }),
@@ -58,7 +58,12 @@ describe("reuse a bank document", () => {
     expect(res.status).toBe(201);
     const data = (await res.json()).data;
     expect(data.questions[0].id).toBeUndefined();
-    expect(data.questions[0].questionType).toBe("essay");
+    expect(data.questions[0].questionType).toBe("options");
+  });
+  it.each(["essay", "numeric", "multi_answer"])("rejects importing %s questions", async (questionType) => {
+    stubSelect(db, [[quiz], [], [{ ...row, questionType }], [], []]);
+    const res = await POST(jsonRequest("http://localhost/x", "POST", { questionId: 10 }), params);
+    expect(res.status).toBe(422);
   });
   it("validates IDs", async () => {
     const res = await POST(

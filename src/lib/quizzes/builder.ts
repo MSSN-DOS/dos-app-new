@@ -115,5 +115,5 @@ export function questionTypeLabel(q: BuilderQuestion): string {
   );
   return labels?.length === 2 && labels[0] === "true" && labels[1] === "false"
     ? "True / False"
-    : "Multiple choice";
+    : "Options";
 }

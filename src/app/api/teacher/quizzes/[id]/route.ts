@@ -134,6 +134,7 @@ export async function PATCH(
         id: quizzes.id,
         quizType: quizzes.quizType,
         status: quizzes.status,
+        automaticWeekly: quizzes.automaticWeekly,
         createdBy: quizzes.createdBy,
       })
       .from(quizzes)
@@ -146,7 +147,7 @@ export async function PATCH(
       );
     }
 
-    if (existing.status === "published" || (await quizHasAttempts(db, existing))) {
+    if (existing.automaticWeekly || existing.status === "published" || (await quizHasAttempts(db, existing))) {
       return NextResponse.json(
         {
           error: {
@@ -166,17 +167,6 @@ export async function PATCH(
               code: "custom",
               path: ["weekStart"],
               message: "Course quizzes need a week start date",
-            },
-          ]),
-        );
-      }
-      if (input.questionCount !== 50) {
-        return validationError(
-          new ZodError([
-            {
-              code: "custom",
-              path: ["questionCount"],
-              message: "Course quizzes are fixed at 50 questions",
             },
           ]),
         );

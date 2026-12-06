@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { richTextMathIssue } from "@/lib/quizzes/math-validation";
 
 import { RICH_TEXT_MAX_LENGTH, nullableId, requiredRichTextSchema } from "./primitives";
 import { quizDetailsSchema } from "./quiz-details";
@@ -35,6 +36,8 @@ import {
  * options are a UI preset, not a distinct stored type. Passage needs no variant
  * either: attaching `passageId` to ordinary sub-questions is the whole mechanism.
  */
+
+export const newQuizQuestionTypeSchema = z.enum(["options", "fill_in_gap"]);
 
 const quizQuestionFields = {
   // Present when the builder row already maps to a saved question row.
@@ -149,6 +152,10 @@ export const quizPublishPayloadSchema = z
     settings: quizSettingsPublishSchema.default(initialQuizSettings),
   })
   .superRefine((data, ctx) => {
+    for (const key of ["description", "instructions"] as const) {
+      const issue = data.details[key] ? richTextMathIssue(data.details[key]) : null;
+      if (issue) ctx.addIssue({ code: "custom", path: ["details", key], message: issue });
+    }
     const keys = new Set(data.passages.map((p) => p.clientKey));
     data.questions.forEach((q, index) => {
       if (q.passageKey && !keys.has(q.passageKey)) {

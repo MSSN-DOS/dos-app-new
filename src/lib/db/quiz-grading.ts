@@ -14,6 +14,7 @@ import {
   users,
 } from "@/lib/db/schema";
 import { ownedQuiz } from "./quiz-builder";
+import { questionsForAttempt } from "@/lib/quizzes/attempt-selection";
 import { quizImageUrls } from "./quiz-image-urls";
 import { resolveQuizRichText } from "@/lib/quizzes/images";
 import {
@@ -75,6 +76,7 @@ export async function listPendingQuizEssays(id: number, auth: AuthContext) {
       studentName: users.fullName,
       attemptNumber: quizAttempts.attemptNumber,
       submittedAt: quizAttempts.submittedAt,
+      selectedQuestionIds: quizAttempts.selectedQuestionIds,
     })
     .from(quizAttempts)
     .innerJoin(users, eq(users.id, quizAttempts.userId))
@@ -115,16 +117,22 @@ export async function listPendingQuizEssays(id: number, auth: AuthContext) {
   );
   return attempts.map((attempt) => ({
     ...attempt,
-    essays: essays.map((q) => ({
-      ...q,
-      bodyRichText: resolveQuizRichText(q.bodyRichText, urls),
-      answer:
-        answers.find((a) => a.attemptId === attempt.id && a.questionId === q.id)
-          ?.textAnswer ?? "",
-      awardedMarks:
-        answers.find((a) => a.attemptId === attempt.id && a.questionId === q.id)
-          ?.awardedMarks ?? null,
-    })),
+    essays: essays
+      .filter(
+        (q) =>
+          attempt.selectedQuestionIds == null ||
+          attempt.selectedQuestionIds.includes(q.id),
+      )
+      .map((q) => ({
+        ...q,
+        bodyRichText: resolveQuizRichText(q.bodyRichText, urls),
+        answer:
+          answers.find((a) => a.attemptId === attempt.id && a.questionId === q.id)
+            ?.textAnswer ?? "",
+        awardedMarks:
+          answers.find((a) => a.attemptId === attempt.id && a.questionId === q.id)
+            ?.awardedMarks ?? null,
+      })),
   }));
 }
 export async function gradeQuizEssays(
@@ -144,7 +152,10 @@ export async function gradeQuizEssays(
     if (!attempt) throw new QuizAuthoringError(404, "Attempt not found");
     if (!attempt.submittedAt || attempt.releasedAt || attempt.score !== null)
       throw new QuizAuthoringError(409, "This attempt is not awaiting manual grading");
-    const gradingQuestions = await quizGradingQuestions(tx, id);
+    const gradingQuestions = questionsForAttempt(
+      await quizGradingQuestions(tx, id),
+      attempt.selectedQuestionIds,
+    );
     const essays = gradingQuestions.filter((q) => q.questionType === "essay");
     if (
       input.answers.length !== essays.length ||

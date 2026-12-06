@@ -23,10 +23,27 @@ vi.mock("./rich-text-editor", () => ({
   ),
 }));
 
-function Harness({ passage = false }: { passage?: boolean }) {
+function Harness({
+  passage = false,
+  answered = false,
+}: {
+  passage?: boolean;
+  answered?: boolean;
+}) {
   const [questions, setQuestions] = useState([
     newBuilderQuestion("essay", "a", passage ? "p" : null),
-    newBuilderQuestion("options", "b", passage ? "p" : null),
+    {
+      ...newBuilderQuestion("options", "b", passage ? "p" : null),
+      ...(answered
+        ? {
+            bodyRichText: "Keep this question",
+            options: [
+              { optionText: "Keep this answer", isCorrect: true },
+              { optionText: "Other answer", isCorrect: false },
+            ],
+          }
+        : {}),
+    },
   ]);
   const [passages, setPassages] = useState<BuilderPassage[]>(
     passage ? [{ clientKey: "p", title: "", bodyRichText: "Text" }] : [],
@@ -47,6 +64,24 @@ function Harness({ passage = false }: { passage?: boolean }) {
 }
 
 describe("quiz builder editing interactions", () => {
+  it("requires confirmation before replacing existing answer data when changing type", () => {
+    render(<Harness answered />);
+    fireEvent.click(screen.getByRole("button", { name: "Expand question 2" }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Fill in the gap" }));
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Keep current type" }));
+    expect(screen.getByLabelText("Option A")).toHaveValue("Keep this answer");
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Fill in the gap" }));
+    fireEvent.click(screen.getByRole("button", { name: "Change type" }));
+    expect(screen.getByRole("tab", { name: "Fill in the gap" })).toHaveAttribute("data-state", "active");
+    expect(screen.getByLabelText("Question")).toHaveValue("Keep this question");
+  });
+  it("offers exactly the three supported question types", () => {
+    render(<Harness answered />);
+    fireEvent.click(screen.getByRole("button", { name: "Expand question 2" }));
+    const types = screen.getByRole("tablist", { name: "Question 2 type" });
+    expect(within(types).getAllByRole("tab").map(tab => tab.textContent)).toEqual(["Options", "Fill in the gap", "True / False"]);
+  });
   it("has one floating add button, fixed to the screen corner outside the page flow", () => {
     const { container } = render(<Harness />);
     expect(screen.queryByRole("button", { name: "Add new question" })).toBeNull();

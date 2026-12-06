@@ -81,7 +81,7 @@ export async function POST(
     const db = getDb();
 
     const [quiz] = await db
-      .select({ id: quizzes.id, status: quizzes.status, createdBy: quizzes.createdBy })
+      .select({ id: quizzes.id, status: quizzes.status, createdBy: quizzes.createdBy, automaticWeekly: quizzes.automaticWeekly })
       .from(quizzes)
       .where(eq(quizzes.id, quizId))
       .orderBy(asc(quizzes.id));
@@ -102,7 +102,7 @@ export async function POST(
         { status: 403 },
       );
     }
-    if (quiz.status === "published" || (await quizHasAttempts(db, quiz))) {
+    if (quiz.automaticWeekly || quiz.status === "published" || (await quizHasAttempts(db, quiz))) {
       return NextResponse.json(
         {
           error: {

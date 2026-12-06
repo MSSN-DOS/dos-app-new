@@ -34,7 +34,17 @@ export function QuizPreviewAction({ id }: { id: number }) {
         <QuizPreview
           open
           onOpenChange={setOpen}
-          payload={query.data}
+          payload={
+            query.data.automaticWeekly
+              ? {
+                  ...query.data,
+                  questions: query.data.questions.slice(
+                    0,
+                    Math.min(50, query.data.questionCount),
+                  ),
+                }
+              : query.data
+          }
           coverUrl={query.data.coverImageUrl}
         />
       ) : (
