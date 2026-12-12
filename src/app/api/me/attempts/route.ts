@@ -16,6 +16,7 @@ import {
 } from "@/lib/db/schema";
 
 const filtersSchema = z.object({
+  quizId: z.coerce.number().int().min(1).optional(),
   type: z.enum(["topic", "course"]).optional(),
   courseId: z.coerce.number().int().min(1).optional(),
   jambSubjectId: z.coerce.number().int().min(1).optional(),
@@ -24,6 +25,7 @@ const filtersSchema = z.object({
 function parseFilters(request: Request) {
   const url = new URL(request.url);
   return filtersSchema.safeParse({
+    quizId: url.searchParams.get("quizId") ?? undefined,
     type: url.searchParams.get("type") ?? undefined,
     courseId: url.searchParams.get("courseId") ?? undefined,
     jambSubjectId: url.searchParams.get("jambSubjectId") ?? undefined,
@@ -71,13 +73,23 @@ export async function GET(request: Request): Promise<NextResponse> {
 
     if (role?.name === "student" && filters.jambSubjectId !== undefined) {
       return NextResponse.json(
-        { error: { code: "VALIDATION_ERROR", message: "Students can only filter by course" } },
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "Students can only filter by course",
+          },
+        },
         { status: 422 },
       );
     }
     if (role?.name === "aspirant" && filters.courseId !== undefined) {
       return NextResponse.json(
-        { error: { code: "VALIDATION_ERROR", message: "Aspirants can only filter by JAMB subject" } },
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "Aspirants can only filter by JAMB subject",
+          },
+        },
         { status: 422 },
       );
     }
@@ -106,12 +118,18 @@ export async function GET(request: Request): Promise<NextResponse> {
       .leftJoin(courses, eq(quizzes.courseId, courses.id))
       .leftJoin(topics, eq(quizzes.topicId, topics.id))
       .leftJoin(jambSubjects, eq(quizzes.jambSubjectId, jambSubjects.id))
-      .where(and(eq(quizAttempts.userId, auth.userId), isNotNull(quizAttempts.submittedAt)))
+      .where(
+        and(eq(quizAttempts.userId, auth.userId), isNotNull(quizAttempts.submittedAt)),
+      )
       .orderBy(desc(quizAttempts.submittedAt), asc(quizAttempts.id));
 
     const bestScores = new Map<number, number>();
     for (const row of rows) {
-      if (row.score !== null && row.releasedAt !== null && row.showResultAfter !== "never") {
+      if (
+        row.score !== null &&
+        row.releasedAt !== null &&
+        row.showResultAfter !== "never"
+      ) {
         const score = Number(row.score);
         const best = bestScores.get(row.quizId) ?? score;
         bestScores.set(row.quizId, Math.max(best, score));
@@ -119,9 +137,14 @@ export async function GET(request: Request): Promise<NextResponse> {
     }
 
     const filteredRows = rows.filter((row) => {
+      if (filters.quizId !== undefined && row.quizId !== filters.quizId) return false;
       if (filters.type && row.quizType !== filters.type) return false;
-      if (filters.courseId !== undefined && row.courseId !== filters.courseId) return false;
-      if (filters.jambSubjectId !== undefined && row.jambSubjectId !== filters.jambSubjectId) {
+      if (filters.courseId !== undefined && row.courseId !== filters.courseId)
+        return false;
+      if (
+        filters.jambSubjectId !== undefined &&
+        row.jambSubjectId !== filters.jambSubjectId
+      ) {
         return false;
       }
       return true;
@@ -142,10 +165,22 @@ export async function GET(request: Request): Promise<NextResponse> {
         subjectName: row.subjectName,
         weekStart: row.weekStart,
         attemptedAt: row.submittedAt?.toISOString() ?? null,
-        scoreStatus: row.score === null ? "awaiting_grading" : row.releasedAt === null ? "held" : row.showResultAfter === "never" ? "hidden" : "released",
+        scoreStatus:
+          row.score === null
+            ? "awaiting_grading"
+            : row.releasedAt === null
+              ? "held"
+              : row.showResultAfter === "never"
+                ? "hidden"
+                : "released",
       };
 
-      if (row.releasedAt === null || row.score === null || row.showResultAfter === "never") return base;
+      if (
+        row.releasedAt === null ||
+        row.score === null ||
+        row.showResultAfter === "never"
+      )
+        return base;
 
       return {
         ...base,
@@ -165,7 +200,10 @@ export async function GET(request: Request): Promise<NextResponse> {
       new Map(
         rows
           .filter((row) => row.jambSubjectId !== null && row.subjectName !== null)
-          .map((row) => [row.jambSubjectId, { id: row.jambSubjectId, name: row.subjectName }]),
+          .map((row) => [
+            row.jambSubjectId,
+            { id: row.jambSubjectId, name: row.subjectName },
+          ]),
       ).values(),
     );
 

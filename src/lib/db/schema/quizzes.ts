@@ -39,12 +39,13 @@ export const quizzes = pgTable(
     lifecycleAudit: jsonb("lifecycle_audit")
       .$type<
         {
-          action: "archive" | "remove" | "restore";
+          action: "archive" | "remove" | "restore" | "release";
+          releasedCount?: number;
           actorId: number;
           reason: string;
           at: string;
-          excludedBefore: boolean;
-          excludedAfter: boolean;
+          excludedBefore?: boolean;
+          excludedAfter?: boolean;
         }[]
       >()
       .notNull()

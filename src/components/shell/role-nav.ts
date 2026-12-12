@@ -1,4 +1,12 @@
-import { BarChart3, BookOpen, ClipboardList, FolderOpen, History, LayoutDashboard, Video } from "lucide-react";
+import {
+  BarChart3,
+  BookOpen,
+  ClipboardList,
+  FolderOpen,
+  History,
+  LayoutDashboard,
+  Video,
+} from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 export interface AppNavItemConfig {
@@ -22,3 +30,12 @@ export const STUDENT_NAV_ITEMS: AppNavItemConfig[] = [
   { label: "History", href: "/history", icon: History },
   { label: "Resources", href: "/resources", icon: FolderOpen },
 ];
+
+/** Review belongs to History; a live attempt must not select History. */
+export function isStudentNavActive(pathname: string, href: string): boolean {
+  return (
+    pathname === href ||
+    (href !== "/dashboard" && pathname.startsWith(`${href}/`)) ||
+    (href === "/history" && /^\/quizzes\/[^/]+\/review\/[^/]+\/?$/.test(pathname))
+  );
+}

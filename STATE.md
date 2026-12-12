@@ -601,3 +601,15 @@ Unified admin Structure navigation replaces the chevron and separate Topics link
   square root remain single equations; nested slots, save/reload and student preview
   verified against a disposable local database. Fullscreen and 340/454 CSS px
   layouts reviewed. Existing MathLive and portable LaTeX storage retained.
+
+
+## Phase 30 — Quiz activity and student results (2026-12-11)
+
+- [x] P30-1 Admin Quiz Activity and general result release.
+- [x] P30-2 Student results, attempt switching and release-gated answer review.
+- [x] P30-3 Independent review and integration verification (1,585 tests, lint, typecheck, production build).
+
+Implementation uses the approved DOS-Quiz-Activity HTML. Production database,
+score records and quiz availability are not modified during development.
+
+- Browser checks with synthetic responses confirmed student mobile/desktop attempt switching and held-result privacy. Admin mobile list inspected; tablet sidebar sizing corrected. Production verification remains a deployment check. No migration required.

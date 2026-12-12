@@ -24,6 +24,7 @@ let db: DbMock;
 
 beforeEach(() => {
   vi.clearAllMocks();
+  requireAuth.mockResolvedValue({ userId: 1, role: "admin" });
   db = makeDbMock();
   getDb.mockReturnValue(db);
   stubTransaction(db, db);
@@ -35,8 +36,8 @@ describe("POST /api/admin/scores/release", () => {
     stubSelect(db, [
       // Held attempts for the quiz
       [
-        { id: 1, userId: 7, weekStart: "2026-08-17" },
-        { id: 2, userId: 8, weekStart: "2026-08-17" },
+        { id: 1, userId: 7, quizId: 10, weekStart: "2026-08-17" },
+        { id: 2, userId: 8, quizId: 10, weekStart: "2026-08-17" },
       ],
       // Released-attempt keys seen by the recompute
       [],
@@ -46,9 +47,7 @@ describe("POST /api/admin/scores/release", () => {
     stubUpdate(db, { id: 1 });
     stubInsert(db, []);
 
-    const res = await POST(
-      jsonRequest("http://localhost/x", "POST", { quizId: 10 }),
-    );
+    const res = await POST(jsonRequest("http://localhost/x", "POST", { quizId: 10 }));
     expect(res.status).toBe(200);
     await expect(res.json()).resolves.toEqual({
       data: {
@@ -63,21 +62,42 @@ describe("POST /api/admin/scores/release", () => {
     stubSelect(db, [
       // Held attempts across two quizzes in the week
       [
-        { id: 1, userId: 7, weekStart: "2026-08-17" },
-        { id: 2, userId: 7, weekStart: "2026-08-17" },
-        { id: 3, userId: 9, weekStart: "2026-08-17" },
+        { id: 1, userId: 7, quizId: 10, weekStart: "2026-08-17" },
+        { id: 2, userId: 7, quizId: 10, weekStart: "2026-08-17" },
+        { id: 3, userId: 9, quizId: 10, weekStart: "2026-08-17" },
       ],
       // Released-attempt keys: user 7 released on both their quizzes, user 9 on one
       [
-        { userId: 7, quizId: 10 },
-        { userId: 7, quizId: 11 },
-        { userId: 9, quizId: 10 },
+        { userId: 7, quizId: 10, score: "80" },
+        { userId: 7, quizId: 11, score: "90" },
+        { userId: 9, quizId: 10, score: "60" },
       ],
       // Best scores in the week: course quiz + JAMB quiz for each user
       [
-        { userId: 7, quizId: 10, quizType: "course", bestScore: "80", courseId: 5, jambSubjectId: null },
-        { userId: 7, quizId: 11, quizType: "course", bestScore: "90", courseId: null, jambSubjectId: 3 },
-        { userId: 9, quizId: 10, quizType: "course", bestScore: "60", courseId: 5, jambSubjectId: null },
+        {
+          userId: 7,
+          quizId: 10,
+          quizType: "course",
+          bestScore: "80",
+          courseId: 5,
+          jambSubjectId: null,
+        },
+        {
+          userId: 7,
+          quizId: 11,
+          quizType: "course",
+          bestScore: "90",
+          courseId: null,
+          jambSubjectId: 3,
+        },
+        {
+          userId: 9,
+          quizId: 10,
+          quizType: "course",
+          bestScore: "60",
+          courseId: 5,
+          jambSubjectId: null,
+        },
       ],
     ]);
     stubUpdate(db, { id: 1 });
@@ -100,30 +120,62 @@ describe("POST /api/admin/scores/release", () => {
 
   it("excludes best scores whose quiz has no released attempt for that user", async () => {
     stubSelect(db, [
-      [{ id: 1, userId: 7, weekStart: "2026-08-17" }],
-      [{ userId: 7, quizId: 99 }], // released key points at another quiz
-      [{ userId: 7, quizId: 10, quizType: "course", bestScore: "80", courseId: 5, jambSubjectId: null }],
+      [{ id: 1, userId: 7, quizId: 10, weekStart: "2026-08-17" }],
+      [{ userId: 7, quizId: 99, score: "80" }], // released key points at another quiz
+      [
+        {
+          userId: 7,
+          quizId: 10,
+          quizType: "course",
+          bestScore: "80",
+          courseId: 5,
+          jambSubjectId: null,
+        },
+      ],
     ]);
     stubUpdate(db, { id: 1 });
     stubInsert(db, []);
 
-    const res = await POST(
-      jsonRequest("http://localhost/x", "POST", { quizId: 10 }),
-    );
+    const res = await POST(jsonRequest("http://localhost/x", "POST", { quizId: 10 }));
     expect(res.status).toBe(200);
     const body = await res.json();
     // No eligible best score → nothing written for either metric
-    expect(body.data.recomputed[0]).toEqual({ weekStart: "2026-08-17", cgpaUsers: 0, postUtmeUsers: 0 });
+    expect(body.data.recomputed[0]).toEqual({
+      weekStart: "2026-08-17",
+      cgpaUsers: 0,
+      postUtmeUsers: 0,
+    });
   });
 
   it("returns 404 when there are no held attempts to release", async () => {
     stubSelect(db, [[]]);
-    const res = await POST(
-      jsonRequest("http://localhost/x", "POST", { quizId: 10 }),
-    );
+    const res = await POST(jsonRequest("http://localhost/x", "POST", { quizId: 10 }));
     expect(res.status).toBe(404);
     const body = await res.json();
     expect(body.error.code).toBe("NOT_FOUND");
+  });
+
+  it("blocks the entire release when any completed attempt needs essay grading", async () => {
+    stubSelect(db, [[{ id: 1, userId: 7, quizId: 10, weekStart: null, score: null }]]);
+    const res = await POST(jsonRequest("http://localhost/x", "POST", { quizId: 10 }));
+    expect(res.status).toBe(409);
+    expect((await res.json()).error.message).toContain("grading");
+    expect(db.update).not.toHaveBeenCalled();
+  });
+
+  it("records one persistent release event and does not repeat it when no pending results remain", async () => {
+    stubSelect(db, [[{ id: 1, userId: 7, quizId: 10, weekStart: null, score: "80" }]]);
+    stubUpdate(db, { id: 1 });
+    expect(
+      (await POST(jsonRequest("http://localhost/x", "POST", { quizId: 10 }))).status,
+    ).toBe(200);
+    expect(db.update).toHaveBeenCalledTimes(2); // attempts + durable quiz audit
+    expect(db.execute).toHaveBeenCalledTimes(2); // global release + quiz row locks
+    stubSelect(db, [[]]);
+    expect(
+      (await POST(jsonRequest("http://localhost/x", "POST", { quizId: 10 }))).status,
+    ).toBe(404);
+    expect(db.update).toHaveBeenCalledTimes(2);
   });
 
   it("returns 422 for a body that is neither {quizId} nor {weekStart}", async () => {
