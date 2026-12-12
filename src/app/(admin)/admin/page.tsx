@@ -110,7 +110,7 @@ export default function AdminDashboardPage() {
               </div>
               {query.data.pendingReleases > 0 ? (
                 <Button asChild variant="outline" size="sm" className="min-h-11 shrink-0">
-                  <Link href="/admin/scores/release">View quiz activity</Link>
+                  <Link href="/admin/quizzes?tab=activity">View quiz activity</Link>
                 </Button>
               ) : (
                 <span className="shrink-0 text-sm text-muted-foreground">

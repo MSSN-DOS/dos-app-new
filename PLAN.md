@@ -353,7 +353,7 @@ The approved DOS-Quiz-Activity HTML defines the visual direction. Implement in t
 existing role shells using current components and tokens; do not add a role switch,
 sample data, an approval queue, or automatic score release to the production app.
 
-- **P30-1** Replace the old Score Release screen with Quiz Activity: published quiz
+- **P30-1** Replace the old Score Release screen with a Quiz Activity tab inside Quizzes: published quiz
   tracking, participants, pending/released counts, filters, pagination and real audit
   history. A general release action releases a quiz's completed pending attempts
   together, with confirmation, grading checks and atomic score recomputation.

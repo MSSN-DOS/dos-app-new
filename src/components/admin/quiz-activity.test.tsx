@@ -10,7 +10,7 @@ vi.mock("@/components/admin/course-quiz-readiness", () => ({
 vi.mock("@/components/teaching/quiz-preview-action", () => ({
   QuizPreviewAction: () => <button>View quiz</button>,
 }));
-import Page from "./page";
+import { QuizActivity as Page } from "./quiz-activity";
 const quiz = {
   id: 48,
   title: "Kinematics",

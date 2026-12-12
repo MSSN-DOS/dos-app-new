@@ -13,7 +13,6 @@ import {
   LayoutDashboard,
   LogOut,
   Settings2,
-  BarChart3,
   Target,
   Trophy,
   Users,
@@ -66,7 +65,6 @@ const NAV_ITEMS: NavItem[] = [
   { label: "Quizzes", href: "/admin/quizzes", icon: ClipboardList },
   { label: "Content", href: "/admin/content", icon: FileText },
   { label: "Leaderboard", href: "/admin/leaderboard", icon: Trophy },
-  { label: "Quiz Activity", href: "/admin/scores/release", icon: BarChart3 },
   { label: "Settings", href: "/admin/settings/semester", icon: Settings2 },
 ];
 

@@ -21,12 +21,12 @@ vi.mock("./delete-quiz-dialog", () => ({
     quiz ? <div role="dialog">Delete {quiz.title}</div> : null,
 }));
 
-function mount(basePath = "/admin/quizzes") {
+function mount(basePath = "/admin/quizzes", initialTab: "all" | "activity" = "all") {
   return render(
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
     >
-      <QuizzesView basePath={basePath} />
+      <QuizzesView basePath={basePath} initialTab={initialTab} />
     </QueryClientProvider>,
   );
 }
@@ -55,6 +55,48 @@ beforeEach(() => {
   mocks.apiFetch.mockResolvedValue(result);
 });
 describe("quiz management", () => {
+  it("opens Quiz Activity inside the admin quizzes tab and returns to the catalogue", async () => {
+    mocks.apiFetch.mockImplementation(async (path: string) =>
+      path.startsWith("/admin/quiz-activity")
+        ? {
+            data: [],
+            meta: { page: 1, pageSize: 10, total: 0, totalPages: 1 },
+            summary: { submissions: 0, pending: 0, released: 0 },
+          }
+        : result,
+    );
+    mount();
+    await screen.findAllByText("Algebra practice");
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Quiz Activity" }), {
+      button: 0,
+      ctrlKey: false,
+    });
+    expect(await screen.findByText("No matching quiz activity")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Quizzes" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("searchbox", { name: "Search quizzes" }),
+    ).not.toBeInTheDocument();
+    expect(window.location.search).toBe("?tab=activity");
+    fireEvent.mouseDown(screen.getByRole("tab", { name: /^All$/ }), {
+      button: 0,
+      ctrlKey: false,
+    });
+    await screen.findAllByText("Algebra practice");
+  });
+  it("preserves an Activity deep link and does not fetch the quiz catalogue", async () => {
+    mocks.apiFetch.mockResolvedValue({
+      data: [],
+      meta: { page: 1, pageSize: 10, total: 0, totalPages: 1 },
+      summary: { submissions: 0, pending: 0, released: 0 },
+    });
+    mount("/admin/quizzes", "activity");
+    expect(await screen.findByText("No matching quiz activity")).toBeInTheDocument();
+    expect(
+      mocks.apiFetch.mock.calls.every(([path]) =>
+        path.startsWith("/admin/quiz-activity"),
+      ),
+    ).toBe(true);
+  });
   it("opens the builder and preserves preview and deletion actions", async () => {
     mount();
     await screen.findAllByText("Algebra practice");
@@ -108,7 +150,8 @@ describe("quiz management", () => {
     expect(screen.getByRole("dialog")).toHaveTextContent("Create quiz");
   });
   it("keeps delete and archive actions unavailable to teachers", async () => {
-    mount("/teacher/quizzes");
+    mount("/teacher/quizzes", "activity");
+    expect(screen.queryByRole("tab", { name: "Quiz Activity" })).not.toBeInTheDocument();
     await screen.findAllByText("Algebra practice");
     expect(
       screen.queryByRole("button", { name: /Delete Algebra practice/ }),
