@@ -258,7 +258,7 @@ paginated topic quizzes. Quiz View opens the existing student preview.
 - `/admin/students`, `/admin/aspirants` — directory, search/filter, view individual performance history
 - `/admin/content` — upload PDFs/post articles
 - `/admin/leaderboard` — Student and Aspirant leaderboards
-- `/admin/scores/release` — pending held attempts, release per-quiz or bulk-by-week
+- `/admin/quizzes?tab=activity` — quiz participation and release; legacy `/admin/scores/release` redirects
 - `/admin/settings/semester` — auto/manual toggle, override picker
 
 ### Teacher (`/teacher/*`, guarded, `role = teacher`)
@@ -546,8 +546,8 @@ flags plus an empty JSON audit array; existing quizzes retain their prior scorin
 
 ### Quiz Activity and attempt review (P30, 2026-12-11)
 
-The existing `/admin/scores/release` route is now named **Quiz Activity**, retaining
-its URL for existing links. It lists published quizzes and existing historical
+**Quiz Activity** is an Admin-only tab within `/admin/quizzes?tab=activity`.
+The old `/admin/scores/release` page redirects there; the API URL is unchanged. It lists published quizzes and existing historical
 activity using real publication, author, participation, submission and result status
 data. Quiz details show participants and their submitted attempts. The general
 release action releases completed pending attempts together, never a selection of
