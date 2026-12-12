@@ -62,6 +62,7 @@ function formatDate(value: string | null): string {
   return new Intl.DateTimeFormat("en-NG", {
     dateStyle: "medium",
     timeStyle: "short",
+    timeZone: "Africa/Lagos",
   }).format(new Date(value));
 }
 
@@ -97,7 +98,7 @@ function AttemptRow({ attempt }: { attempt: Attempt }) {
       <TableCell className="whitespace-normal">
         <p className="text-ink">{formatDate(attempt.attemptedAt)}</p>
         {!isHeld && attempt.bestScore !== undefined && (
-          <p className="text-sm text-sub">Best: {attempt.bestScore}%</p>
+          <p className="text-sm text-sub">Best released: {attempt.bestScore}%</p>
         )}
       </TableCell>
       <TableCell className="text-right align-middle">
@@ -140,10 +141,10 @@ function AttemptCard({ attempt }: { attempt: Attempt }) {
     <article className="rounded-2xl border border-line bg-panel p-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="break-words text-[15px] font-medium leading-snug text-ink">
+          <p className="break-words text-base font-medium leading-snug text-ink">
             {attempt.title}
           </p>
-          <p className="mt-1 break-words text-[13px] leading-relaxed text-sub">
+          <p className="mt-1 break-words text-base leading-relaxed text-sub">
             {context} · Attempt {attempt.attemptNumber}
           </p>
         </div>
@@ -159,19 +160,21 @@ function AttemptCard({ attempt }: { attempt: Attempt }) {
       </div>
 
       {attempt.weekStart && (
-        <p className="mt-2.5 text-[13px] text-sub">Week of {attempt.weekStart}</p>
+        <p className="mt-2.5 text-base text-sub">Week of {attempt.weekStart}</p>
       )}
 
       <div className="mt-3 flex items-center justify-between gap-3 border-t border-line pt-3">
         <div className="min-w-0">
-          <p className="text-[13px] font-medium text-ink">
+          <p className="text-base font-medium text-ink">
             {formatDate(attempt.attemptedAt)}
           </p>
           {isHeld ? (
             <p className="mt-0.5 text-base text-sub">{pendingLabel}</p>
           ) : (
             attempt.bestScore !== undefined && (
-              <p className="mt-0.5 text-xs text-sub">Best: {attempt.bestScore}%</p>
+              <p className="mt-0.5 text-xs text-sub">
+                Best released: {attempt.bestScore}%
+              </p>
             )
           )}
         </div>
@@ -214,12 +217,12 @@ function EmptyDashed({ headline, sub }: { headline: string; sub: string }) {
         </svg>
       </div>
       <p
-        className="mb-[5px] text-[14.5px] text-ink"
+        className="mb-[5px] text-base text-ink"
         style={{ fontFamily: "var(--font-fraunces), serif" }}
       >
         {headline}
       </p>
-      <p className="mx-auto max-w-[26ch] text-[12px] leading-[1.55] text-sub">{sub}</p>
+      <p className="mx-auto max-w-[26ch] text-base leading-[1.55] text-sub">{sub}</p>
     </div>
   );
 }
@@ -259,9 +262,9 @@ export default function HistoryPage() {
         >
           History
         </h1>
-        <p className="mt-2 max-w-2xl break-words text-[13px] leading-relaxed text-sub">
-          Review completed practice and course attempts. Course Quiz scores stay hidden
-          until released.
+        <p className="mt-2 max-w-2xl break-words text-base leading-relaxed text-sub">
+          Review each attempt and its corrections after Admin release. Topic Quiz results
+          are practice only and do not affect your CGPA.
         </p>
       </div>
 

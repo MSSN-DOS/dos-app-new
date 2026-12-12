@@ -44,14 +44,16 @@ export interface StudentQuizAttempt {
 }
 export interface StudentQuizReview {
   title: string;
+  quizType: "topic" | "course";
   status: "awaiting_grading" | "held" | "released" | "hidden";
   score?: number;
   passed?: boolean;
   questions: {
     id: number;
     bodyRichText: string;
-    reasonRichText: string;
     questionType: StudentQuizQuestion["questionType"];
+    ownAnswers: { value: string; richText: boolean; label?: string }[];
+    outcome: "correct" | "incorrect" | "unanswered" | "graded";
     correctOptions: string[];
     acceptedAnswers: string[];
     numericAnswer?: number | null;

@@ -79,25 +79,39 @@ describe("attempt review obeys Admin release", () => {
       "score",
     );
   });
-  it("reveals configured answers and explanations without exposing held marks", async () => {
+  it("does not expose answer keys or hints before Admin release even with after-attempt review", async () => {
+    stubSelect(db, [[attempt], [{ ...quiz, showAnswersAfter: "after_attempt" }]]);
+    const data = (await (await GET(jsonRequest(url), params)).json()).data;
+    expect(data.questions).toEqual([]);
+    expect(data).not.toHaveProperty("score");
+    expect(db.select).toHaveBeenCalledTimes(2);
+  });
+  it("returns own responses and corrections for a released attempt without hints", async () => {
     stubSelect(db, [
-      [attempt],
-      [{ ...quiz, showAnswersAfter: "after_attempt" }],
+      [{ ...attempt, releasedAt: new Date() }],
+      [{ ...quiz, showAnswersAfter: "after_release" }],
+      [{ id: 10, questionType: "options", bodyRichText: "Choose" }],
+      [
+        { id: 3, questionId: 10, optionText: "Correct", isCorrect: true },
+        { id: 4, questionId: 10, optionText: "My choice", isCorrect: false },
+      ],
+      [],
       [
         {
-          id: 10,
-          questionType: "options",
-          bodyRichText: "Choose",
-          reasonRichText: "Because",
+          questionId: 10,
+          selectedOptionId: 4,
+          selectedOptionIds: null,
+          isCorrect: false,
         },
       ],
-      [{ questionId: 10, optionText: "Correct", isCorrect: true }],
-      [],
     ]);
     const data = (await (await GET(jsonRequest(url), params)).json()).data;
-    expect(data.questions[0].correctOptions).toEqual(["Correct"]);
-    expect(data.questions[0].reasonRichText).toBe("Because");
-    expect(data).not.toHaveProperty("score");
+    expect(data.questions[0]).toMatchObject({
+      correctOptions: ["Correct"],
+      ownAnswers: [{ value: "My choice", richText: true }],
+      outcome: "incorrect",
+    });
+    expect(data.questions[0]).not.toHaveProperty("reasonRichText");
   });
   it("does not return another student's attempt", async () => {
     stubSelect(db, [[{ ...attempt, userId: 9 }]]);
@@ -124,6 +138,7 @@ it("reveals only the automatic attempt's frozen questions after release", async 
       { questionId: 11, optionText: "Answer two", isCorrect: true },
       { questionId: 12, optionText: "Hidden pool answer", isCorrect: true },
     ],
+    [],
     [],
   ]);
   const response = await GET(jsonRequest(url), params);

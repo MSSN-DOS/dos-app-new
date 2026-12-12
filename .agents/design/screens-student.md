@@ -96,3 +96,17 @@ FRAME: Resources
 **Data / API:** `GET /api/resources` — server-scoped the same way `/api/quizzes` is (Faculty/Department/Level/active-Semester).
 
 **States:** loading · empty ("No resources posted yet for your courses") · error.
+
+
+### Attempt review amendment (P30-2, 2026-12-11)
+
+History/review retains the actual Student/Aspirant shell: Dashboard, History,
+Resources, with the existing mobile bottom navigation. A labelled attempt selector
+switches among the learner's own submitted attempts of the current quiz, with clear
+release status and no held score in selector labels. Show the student's own answer
+beside correct answers after Admin release and grading, subject to the review policy.
+Omit question outline/summary and explanation hints. Awaiting-grading/held/hidden
+states must be understandable. Held/awaiting-grading responses never expose marks,
+pass/fail or answer keys; released hidden scores respect their separate review policy.
+Topic results remain practice only. Keep existing author-configured attempt limits;
+this change does not loosen Course Quiz restrictions or mutate existing quiz settings.

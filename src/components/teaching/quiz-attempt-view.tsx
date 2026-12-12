@@ -64,6 +64,7 @@ function QuizError({ message, retry }: { message: string; retry: () => void }) {
 }
 
 export function QuizReview({ quizId, attemptId }: { quizId: string; attemptId: number }) {
+  const [filter, setFilter] = useState("all");
   const query = useQuery({
     queryKey: ["quiz-review", quizId, attemptId],
     refetchInterval: QUIZ_IMAGE_REFRESH_MS,
@@ -85,7 +86,18 @@ export function QuizReview({ quizId, attemptId }: { quizId: string; attemptId: n
         >
           {review.title}
         </h1>
-        <h2 className="text-lg font-semibold text-ink">Submission received</h2>
+        <p className="text-base text-sub">
+          {review.quizType === "topic"
+            ? "Topic Quiz · Practice · Does not affect CGPA"
+            : "Course Quiz"}
+        </p>
+        <h2 className="text-lg font-semibold text-ink">
+          {review.status === "released"
+            ? "Your result"
+            : review.status === "hidden"
+              ? "Result visibility"
+              : "Submission received"}
+        </h2>
         <p role="status" className="text-base text-sub">
           {review.status === "awaiting_grading"
             ? "Your teacher will grade the essays before an Admin releases your result."
@@ -117,43 +129,116 @@ export function QuizReview({ quizId, attemptId }: { quizId: string; attemptId: n
           </Button>
         </div>
       </div>
+      {review.questions.length === 0 &&
+        (review.status === "released" || review.status === "hidden") && (
+          <div
+            className="rounded-2xl border border-line bg-panel p-4 text-base text-sub"
+            role="status"
+          >
+            Answer review is not available for this quiz. Your teacher controls whether
+            corrections are shared after release.
+          </div>
+        )}
       {review.questions.length > 0 && (
-        <section className="space-y-4" aria-label="Answers and explanations">
-          <h2 className="text-xl font-semibold text-ink">Answers and explanations</h2>
-          {review.questions.map((q, i) => (
-            <article
-              key={q.id}
-              className="space-y-3 rounded-xl border border-line bg-panel p-4"
-            >
-              <h3 className="text-lg font-semibold text-ink">Question {i + 1}</h3>
-              <QuizRichText value={q.bodyRichText} />
-              {q.correctOptions.map((value, j) => (
-                <div key={j}>
-                  <p className="text-base font-semibold text-ink">Correct answer</p>
-                  <QuizRichText value={value} />
-                </div>
-              ))}
-              {q.acceptedAnswers.map((value, j) => (
-                <p key={j} className="break-words text-base text-ink">
-                  Gap {j + 1}: {value}
-                </p>
-              ))}
-              {q.questionType === "numeric" && (
-                <p className="text-base text-ink">
-                  Answer: {q.numericAnswer} {q.numericUnit} (±{q.numericTolerance})
-                </p>
-              )}
-              {q.questionType === "essay" && (
-                <p className="text-base text-sub">Manually graded by your teacher.</p>
-              )}
-              {q.reasonRichText && (
-                <div className="space-y-1">
-                  <h4 className="text-base font-semibold text-ink">Explanation</h4>
-                  <QuizRichText value={q.reasonRichText} />
-                </div>
-              )}
-            </article>
-          ))}
+        <section className="space-y-4" aria-label="Your answers and corrections">
+          <h2 className="text-xl font-semibold text-ink">Your answers and corrections</h2>
+          <div
+            className="flex flex-wrap gap-2"
+            role="group"
+            aria-label="Filter corrections"
+          >
+            {[
+              ["all", "All questions"],
+              ["incorrect", "Incorrect"],
+              ["unanswered", "Unanswered"],
+            ].map(([value, label]) => (
+              <Button
+                key={value}
+                type="button"
+                variant={filter === value ? "default" : "outline"}
+                aria-pressed={filter === value}
+                className="min-h-11 text-base"
+                onClick={() => setFilter(value)}
+              >
+                {label}
+              </Button>
+            ))}
+          </div>
+          {review.questions.every(
+            (question) => filter !== "all" && question.outcome !== filter,
+          ) && (
+            <p className="rounded-xl border border-line bg-panel p-4 text-base text-sub">
+              No questions match this filter.
+            </p>
+          )}
+          {review.questions.map(
+            (q, i) =>
+              (filter === "all" || q.outcome === filter) && (
+                <article
+                  key={q.id}
+                  className="space-y-3 rounded-xl border border-line bg-panel p-4"
+                >
+                  <h3 className="text-lg font-semibold text-ink">Question {i + 1}</h3>
+                  <p
+                    className={
+                      q.outcome === "correct"
+                        ? "text-base font-medium text-success"
+                        : q.outcome === "incorrect"
+                          ? "text-base font-medium text-ruby"
+                          : "text-base text-sub"
+                    }
+                  >
+                    {q.outcome === "correct"
+                      ? "Correct"
+                      : q.outcome === "incorrect"
+                        ? "Incorrect"
+                        : q.outcome === "graded"
+                          ? "Manually graded"
+                          : "Unanswered"}
+                  </p>
+                  <QuizRichText value={q.bodyRichText} />
+                  <div className="space-y-2 rounded-xl border border-line bg-wash p-3">
+                    <h4 className="text-base font-semibold text-ink">Your answer</h4>
+                    {q.ownAnswers?.length ? (
+                      q.ownAnswers.map((answer, index) => (
+                        <div key={index} className="break-words text-base text-ink">
+                          {answer.label && <p className="text-sub">{answer.label}</p>}
+                          {answer.richText ? (
+                            <QuizRichText value={answer.value} />
+                          ) : (
+                            <p className="whitespace-pre-wrap">{answer.value}</p>
+                          )}
+                        </div>
+                      ))
+                    ) : (
+                      <p className="text-base text-sub">No answer submitted</p>
+                    )}
+                  </div>
+                  {q.correctOptions.map((value, j) => (
+                    <div key={j}>
+                      <p className="text-base font-semibold text-ink">Correct answer</p>
+                      <QuizRichText value={value} />
+                    </div>
+                  ))}
+                  {q.acceptedAnswers.length > 0 && (
+                    <h4 className="text-base font-semibold text-ink">Correct answer</h4>
+                  )}
+                  {q.acceptedAnswers.map((value, j) => (
+                    <p key={j} className="break-words text-base text-ink">
+                      Gap {j + 1}: {value}
+                    </p>
+                  ))}
+                  {q.questionType === "numeric" && (
+                    <p className="text-base text-ink">
+                      Answer: {q.numericAnswer} {q.numericUnit} (±{q.numericTolerance})
+                    </p>
+                  )}
+                  {q.questionType === "essay" && (
+                    <p className="text-base text-sub">Manually graded by your teacher.</p>
+                  )}
+                </article>
+              ),
+          )}
         </section>
       )}
     </section>

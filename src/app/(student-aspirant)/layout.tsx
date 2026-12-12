@@ -6,7 +6,7 @@ import { Moon } from "lucide-react";
 
 import { RequireRole } from "@/components/auth/require-role";
 import { OnboardingGuard } from "@/components/auth/onboarding-guard";
-import { STUDENT_NAV_ITEMS } from "@/components/shell/role-nav";
+import { STUDENT_NAV_ITEMS, isStudentNavActive } from "@/components/shell/role-nav";
 import { StudentBottomNav, StudentTopTabs } from "@/components/shell/student-tab-nav";
 import { StudentUserMenu } from "@/components/shell/student-user-menu";
 import { OneTimeTour } from "@/components/tours/one-time-tour";
@@ -58,8 +58,7 @@ function StudentSidebar() {
         <ul className="space-y-1">
           {STUDENT_NAV_ITEMS.map((item) => {
             const active =
-              pathname === item.href ||
-              (item.href !== "/dashboard" && pathname.startsWith(item.href));
+              isStudentNavActive(pathname, item.href);
             return (
               <li key={item.href}>
                 <Link

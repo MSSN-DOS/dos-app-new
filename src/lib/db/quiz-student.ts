@@ -3,6 +3,7 @@ import { QuizAuthoringError } from "@/lib/api/quiz-authoring";
 import type { AuthContext } from "@/lib/auth/guard";
 import { getDb } from "@/lib/db";
 import {
+  attemptAnswers,
   passages,
   questionBlanks,
   questionOptions,
@@ -270,6 +271,7 @@ export async function quizAttemptReview(
   const showScore = released && quiz.showResultAfter !== "never";
   const result: StudentQuizReview = {
     title: quiz.title,
+    quizType: quiz.quizType,
     status:
       attempt.score === null
         ? "awaiting_grading"
@@ -283,16 +285,18 @@ export async function quizAttemptReview(
       : {}),
     questions: [],
   };
-  if (!(
-    quiz.showAnswersAfter === "after_attempt" ||
-    (quiz.showAnswersAfter === "after_release" && released)
-  ))
+  if (
+    !released ||
+    !(
+      quiz.showAnswersAfter === "after_attempt" ||
+      (quiz.showAnswersAfter === "after_release" && released)
+    )
+  )
     return result;
   const pool = await db
     .select({
       id: questions.id,
       bodyRichText: questions.bodyRichText,
-      reasonRichText: questions.reasonRichText,
       questionType: questions.questionType,
       numericAnswer: questions.numericAnswer,
       numericTolerance: questions.numericTolerance,
@@ -319,19 +323,66 @@ export async function quizAttemptReview(
         .orderBy(asc(questionBlanks.blankIndex))
     : [];
   const urls = await quizImageUrls(db, quizId, [
-    ...rows.flatMap((q) => [q.bodyRichText, q.reasonRichText ?? ""]),
+    ...rows.map((q) => q.bodyRichText),
     ...options.map((o) => o.optionText),
   ]);
-  result.questions = rows.map((q) => ({
-    ...q,
-    bodyRichText: resolveQuizRichText(q.bodyRichText, urls),
-    reasonRichText: resolveQuizRichText(q.reasonRichText ?? "", urls),
-    correctOptions: options
-      .filter((o) => o.questionId === q.id && o.isCorrect)
-      .map((o) => resolveQuizRichText(o.optionText, urls)),
-    acceptedAnswers: blanks
-      .filter((b) => b.questionId === q.id)
-      .map((b) => b.acceptedAnswer),
-  }));
+  const storedAnswers = ids.length
+    ? await db
+        .select()
+        .from(attemptAnswers)
+        .where(
+          and(
+            eq(attemptAnswers.attemptId, attemptId),
+            inArray(attemptAnswers.questionId, ids),
+          ),
+        )
+        .orderBy(asc(attemptAnswers.blankIndex))
+    : [];
+  result.questions = rows.map((q) => {
+    const answers = storedAnswers.filter((answer) => answer.questionId === q.id);
+    const selected = new Set(
+      answers.flatMap(
+        (answer) =>
+          answer.selectedOptionIds ??
+          (answer.selectedOptionId ? [answer.selectedOptionId] : []),
+      ),
+    );
+    const ownAnswers =
+      q.questionType === "options" || q.questionType === "multi_answer"
+        ? options
+            .filter((option) => option.questionId === q.id && selected.has(option.id))
+            .map((option) => ({
+              value: resolveQuizRichText(option.optionText, urls),
+              richText: true,
+            }))
+        : answers
+            .filter((answer) => answer.textAnswer?.trim())
+            .map((answer) => ({
+              value: answer.textAnswer ?? "",
+              richText: false,
+              ...(answer.blankIndex !== null
+                ? { label: `Gap ${answer.blankIndex}` }
+                : {}),
+            }));
+    return {
+      ...q,
+      bodyRichText: resolveQuizRichText(q.bodyRichText, urls),
+      ownAnswers,
+      outcome:
+        ownAnswers.length === 0
+          ? "unanswered"
+          : q.questionType === "essay"
+            ? "graded"
+            : answers.length > 0 && answers.every((answer) => answer.isCorrect === true)
+              ? "correct"
+              : "incorrect",
+      correctOptions: options
+        .filter((o) => o.questionId === q.id && o.isCorrect)
+        .map((o) => resolveQuizRichText(o.optionText, urls)),
+      acceptedAnswers: blanks
+        .filter((b) => b.questionId === q.id)
+        .map((b) => b.acceptedAnswer),
+    };
+  });
   return result;
 }

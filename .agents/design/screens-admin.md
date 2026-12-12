@@ -22,7 +22,7 @@ shadcn sheets, dialogs, selects and command menu.
   before closing. Copy is disabled when there is no other session. Setup reminders
   are neutral, not validation failures. Do not display prototype/demo controls.
 
-All screens in this file: **Guard:** `role = admin`. All live under an `(admin)` layout with a persistent left-nav (Dashboard, Structure, Teachers, Students, Aspirants, Topics, Questions, Quizzes, Content, Leaderboard, Score Release, Settings) — build that shell once (P2-1) and every screen below renders inside it.
+All screens in this file: **Guard:** `role = admin`. All live under an `(admin)` layout with a persistent left-nav (Dashboard, Structure, Teachers, Students, Aspirants, Topics, Questions, Quizzes, Content, Leaderboard, Settings) — build that shell once (P2-1) and every screen below renders inside it.
 
 > **Shared authoring screens.** `/admin/topics`, `/admin/quizzes` and `/admin/quizzes/[id]` share components with their teacher counterparts. See `screens-teacher.md` for those specs. The former `/admin/questions` page redirects to `/admin/quizzes`, keeping admins in their own shell.
 
@@ -36,7 +36,7 @@ All screens in this file: **Guard:** `role = admin`. All live under an `(admin)`
 ```
 FRAME: Admin — Dashboard
   STAT ROW: [ Students: N ] [ Aspirants: N ] [ Teachers: N ]
-  LIST ROW: Pending score releases | count | pill (links to /admin/scores/release)
+  LIST ROW: Pending score releases | count | pill (links to /admin/quizzes?tab=activity)
   ACTION ROW: [Upload PDF/Article] [Manage Teachers]
 ```
 
@@ -292,24 +292,26 @@ FRAME: Leaderboard — Aspirants
 
 ---
 
-### `/admin/scores/release`
-- **Task:** P5-1
-- **Purpose:** The one screen that actually makes scores visible to Students/Aspirants. Held by default (`DESIGN.md` §4).
+### `/admin/quizzes?tab=activity` — Quiz Activity
+- **Task:** P5-1, extended by P30-1.
+- **Purpose:** Track published quizzes and student submissions; release pending
+  results together rather than student by student.
 
-**Wireframe**
-```
-FRAME: Score Release
-  FIELD: Week -> [ select ]
-  LIST ROW: CHE 301 — Course Quiz | 214 attempts held | [Release this quiz]
-  LIST ROW: CHE 305 — Course Quiz | 198 attempts held | [Release this quiz]
-  LIST ROW: Physics (JAMB) — Course Quiz | 340 attempts held | [Release this quiz]
-  ACTION ROW: [Release all for this week: primary]
-  NOTE: Releasing recomputes CGPA/Post-UTME for every affected user in the same action.
-```
+**Layout:** Mobile-first heading, aggregate counts, status tabs and search/type
+filters. Responsive table/cards show quiz/course, author/publication, unique
+participants, submissions, pending/released counts and status. Open a quiz to see
+paginated participants, expandable attempts and durable release history. Use the
+existing quiz preview. Preserve weekend readiness within this screen.
 
-**Data / API:** `GET /api/admin/scores/held?week=`, `POST /api/admin/scores/release` (`{ quizId }` or `{ weekStart }` for bulk). Server-side: sets `released_at = now()`, triggers CGPA/Post-UTME recompute synchronously (`DESIGN.md` §5) — the response should confirm both happened, not just the release.
+**Release:** One general Release all results action per quiz, with confirmation.
+No individual student checkboxes or per-attempt release buttons. Keep bulk-by-week
+compatibility. Essay grading must finish first. The server checks the Admin role,
+serializes release, records actor/time/count and recomputes eligible official scores
+in the same transaction. Newly submitted attempts stay pending for the next release.
 
-**States:** loading · empty (nothing held — everything already released or no attempts yet) · releasing (disable the button, show progress — this can touch hundreds of rows) · error · success (list updates in place, released items drop off or move to a "recently released" sub-list).
+**States:** loading, retryable error, no published quizzes, no matching results,
+no submissions, all results released, ungraded essays, confirmation, pending
+mutation and successful refreshed counts. No sample data in product screens.
 
 ---
 

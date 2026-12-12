@@ -345,3 +345,21 @@ instructions, AI-copy guidance, examples and a paginated preview. Preserve exact
 plain-text gap grading, shared validation, theme tokens and authenticated saves.
 Verify parser limits, malformed input, import/paste safety, component behaviour,
 typecheck, scoped lint, production build and desktop/mobile visuals.
+
+
+## Phase 30 — Quiz activity and student results (2026-12-11)
+
+The approved DOS-Quiz-Activity HTML defines the visual direction. Implement in the
+existing role shells using current components and tokens; do not add a role switch,
+sample data, an approval queue, or automatic score release to the production app.
+
+- **P30-1** Replace the old Score Release screen with a Quiz Activity tab inside Quizzes: published quiz
+  tracking, participants, pending/released counts, filters, pagination and real audit
+  history. A general release action releases a quiz's completed pending attempts
+  together, with confirmation, grading checks and atomic score recomputation.
+- **P30-2** Student History and review show each submitted attempt with an obvious
+  attempt switcher, the student's own answers and correct answers after release.
+  Omit question outline/summary and explanation hints. Preserve author review
+  visibility settings, ownership checks and the existing Student/Aspirant navigation.
+- **P30-3** Independent review, focused interaction/privacy tests, lint/typecheck,
+  regression suite and responsive visual verification before opening a PR.

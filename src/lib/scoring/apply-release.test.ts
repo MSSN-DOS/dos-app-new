@@ -10,7 +10,11 @@ import { cgpaRecords, postUtmeScores } from "@/lib/db/schema";
 import { recomputeWeeklyScores } from "./apply-release";
 function scenario(
   scores: Record<string, unknown>[],
-  released = scores.map((s) => ({ userId: s.userId, quizId: s.quizId })),
+  released = scores.map((s) => ({
+    userId: s.userId,
+    quizId: s.quizId,
+    score: s.bestScore,
+  })),
 ) {
   const db = makeDbMock();
   stubSelect(db, [released, scores]);
@@ -46,6 +50,34 @@ describe("official score removal", () => {
     expect(await run(db)).toEqual({ cgpaUsers: 1, postUtmeUsers: 0 });
     expect(values).toHaveBeenCalledWith(cgpaRecords, [
       { userId: 8, weekStart: "2026-12-05", cgpaValue: "4.00" },
+    ]);
+  });
+  it("uses the highest released attempt, never a newer held personal best", async () => {
+    const { db, values } = scenario(
+      [{ ...row, bestScore: "100" }],
+      [
+        { userId: 8, quizId: 1, score: "40" },
+        { userId: 8, quizId: 1, score: "60" },
+      ],
+    );
+    await run(db);
+    expect(values).toHaveBeenCalledWith(cgpaRecords, [
+      { userId: 8, weekStart: "2026-12-05", cgpaValue: "3.00" },
+    ]);
+  });
+  it("does not count a held personal best toward released Post-UTME", async () => {
+    const { db, values } = scenario(
+      [{ ...row, courseId: null, jambSubjectId: 3, bestScore: "100" }],
+      [{ userId: 8, quizId: 1, score: "60" }],
+    );
+    await run(db);
+    expect(values).toHaveBeenCalledWith(postUtmeScores, [
+      {
+        userId: 8,
+        weekStart: "2026-12-05",
+        rawScore: "60.00",
+        convertedScore50: "60.00",
+      },
     ]);
   });
   it("clears stale aggregates when the last eligible score is removed", async () => {

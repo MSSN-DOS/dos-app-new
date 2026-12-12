@@ -187,18 +187,20 @@ describe("student quiz integration", () => {
       "step",
     );
   });
-  it("shows released pass/fail and answer explanations", async () => {
+  it("shows released score, own answers and corrections without hints", async () => {
     apiFetch.mockResolvedValue({
       data: {
         title: introduction.title,
         status: "released",
+        quizType: "topic",
         score: 75,
         passed: true,
         questions: [
           {
             id: 2,
             bodyRichText: "Force?",
-            reasonRichText: "<p>Newton's second law.</p>",
+            outcome: "correct",
+            ownAnswers: [{ value: "Ma", richText: false, label: "Gap 1" }],
             questionType: "fill_in_gap",
             correctOptions: [],
             acceptedAnswers: ["ma"],
@@ -208,6 +210,30 @@ describe("student quiz integration", () => {
     });
     mount(<QuizReview quizId="9" attemptId={7} />);
     expect(await screen.findByText("Score: 75% · Passed")).toBeInTheDocument();
-    expect(screen.getByText("Newton's second law.")).toBeInTheDocument();
+    expect(
+      screen.getByText("Topic Quiz · Practice · Does not affect CGPA"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Ma")).toBeInTheDocument();
+    expect(screen.getByText("Gap 1: ma")).toBeInTheDocument();
+    expect(screen.queryByText("Explanation")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^Incorrect$/ }));
+    expect(screen.queryByText("Force?")).not.toBeInTheDocument();
+    expect(screen.getByText("No questions match this filter.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "All questions" }));
+    expect(screen.getByText("Force?")).toBeInTheDocument();
+  });
+  it("explains when a released quiz has no answer review", async () => {
+    apiFetch.mockResolvedValue({
+      data: {
+        title: introduction.title,
+        status: "released",
+        score: 80,
+        passed: true,
+        questions: [],
+      },
+    });
+    mount(<QuizReview quizId="9" attemptId={7} />);
+    expect(await screen.findByText(/Answer review is not available/)).toBeInTheDocument();
+    expect(screen.getByText("Score: 80% · Passed")).toBeInTheDocument();
   });
 });

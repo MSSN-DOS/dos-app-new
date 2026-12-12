@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import type { LucideIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { isStudentNavActive } from "./role-nav";
 
 export interface StudentTabItem {
   label: string;
@@ -18,7 +19,7 @@ export function StudentTopTabs({ items }: { items: StudentTabItem[] }) {
     <nav aria-label="Primary" className="hidden items-center gap-1 md:flex">
       {items.map((item) => {
         const active =
-          pathname === item.href || (item.href !== "/dashboard" && pathname.startsWith(item.href));
+          isStudentNavActive(pathname, item.href);
         return (
           <Link
             key={item.href}
@@ -50,7 +51,7 @@ export function StudentBottomNav({ items }: { items: StudentTabItem[] }) {
     >
       {items.map((item) => {
         const active =
-          pathname === item.href || (item.href !== "/dashboard" && pathname.startsWith(item.href));
+          isStudentNavActive(pathname, item.href);
         return (
           <Link
             key={item.href}

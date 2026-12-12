@@ -23,8 +23,8 @@ export interface RecomputeResult {
  * after a score release (DESIGN.md §5). Runs synchronously inside the release
  * request so the API response can confirm both the release and the recompute.
  *
- * A student's best_score counts toward their CGPA only once they have at least
- * one released attempt for that quiz; likewise for Post-UTME on JAMB quizzes.
+ * Only the highest released, graded attempt per quiz contributes. A newer held
+ * personal best must never affect CGPA or Post-UTME before its own release.
  * Visibility scoping is not re-checked here: best_scores rows only exist for
  * quizzes the user could already access when they attempted (enforced at
  * attempt time), so every eligible row is inherently in-scope for its owner.
@@ -44,13 +44,31 @@ export async function recomputeWeeklyScores(
     sql`select pg_advisory_xact_lock(hashtext('dos-score-week'), hashtext(${weekStart}))`,
   );
 
-  // Set of "<userId>:<quizId>" pairs where that user has a released attempt.
+  // Released bests are independent of best_scores, which can include held attempts.
   const releasedRows = await db
-    .select({ userId: quizAttempts.userId, quizId: quizAttempts.quizId })
+    .select({
+      userId: quizAttempts.userId,
+      quizId: quizAttempts.quizId,
+      score: quizAttempts.score,
+    })
     .from(quizAttempts)
-    .where(and(isNotNull(quizAttempts.releasedAt), inArray(quizAttempts.userId, userIds)))
+    .where(
+      and(
+        isNotNull(quizAttempts.releasedAt),
+        isNotNull(quizAttempts.submittedAt),
+        isNotNull(quizAttempts.score),
+        inArray(quizAttempts.userId, userIds),
+      ),
+    )
     .orderBy(asc(quizAttempts.quizId));
-  const releasedKeys = new Set(releasedRows.map((row) => `${row.userId}:${row.quizId}`));
+  const releasedBest = new Map<string, number>();
+  for (const row of releasedRows) {
+    if (row.score === null) continue;
+    const score = Number(row.score);
+    if (!Number.isFinite(score)) continue;
+    const key = `${row.userId}:${row.quizId}`;
+    releasedBest.set(key, Math.max(releasedBest.get(key) ?? score, score));
+  }
 
   // All best scores in the target week, with the quiz track each belongs to.
   const bestRows = await db
@@ -76,9 +94,12 @@ export async function recomputeWeeklyScores(
         !row.isTest &&
         row.quizType === "course" &&
         row.courseId !== null &&
-        releasedKeys.has(`${row.userId}:${row.quizId}`),
+        releasedBest.has(`${row.userId}:${row.quizId}`),
     )
-    .map((row) => ({ userId: row.userId, bestScore: row.bestScore }));
+    .map((row) => ({
+      userId: row.userId,
+      bestScore: releasedBest.get(`${row.userId}:${row.quizId}`)!,
+    }));
   const postUtmeRows = bestRows
     .filter(
       (row) =>
@@ -86,9 +107,12 @@ export async function recomputeWeeklyScores(
         !row.isTest &&
         row.quizType === "course" &&
         row.jambSubjectId !== null &&
-        releasedKeys.has(`${row.userId}:${row.quizId}`),
+        releasedBest.has(`${row.userId}:${row.quizId}`),
     )
-    .map((row) => ({ userId: row.userId, bestScore: row.bestScore }));
+    .map((row) => ({
+      userId: row.userId,
+      bestScore: releasedBest.get(`${row.userId}:${row.quizId}`)!,
+    }));
 
   const cgpaValues = computeCgpa(cgpaRows);
   const postUtmeValues = computePostUtme(postUtmeRows);

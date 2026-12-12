@@ -107,7 +107,7 @@ Rules that apply to both:
 
 ### Score release
 
-- On submit, `quiz_attempts.submitted_at` is written immediately. Completed objective scores stay held; essays must finish manual grading before Admin release is available. The score and pass/fail are **not sent to the student/aspirant** until release, and can be hidden by the quiz's results setting. Answers and explanations follow their separate review setting.
+- On submit, `quiz_attempts.submitted_at` is written immediately. Completed objective scores stay held; essays must finish manual grading before Admin release is available. The score and pass/fail are **not sent to the student/aspirant** until release, and can be hidden by the quiz's results setting. Answer review additionally requires Admin release and a completed grade, then respects the quiz review setting. Student review omits explanation hints and question outline/summary (2026-12-11).
 - Add a `released_at TIMESTAMP NULL` column to `quiz_attempts` (not in the original schema — this is a deliberate addition, see `DESIGN.md` changelog at the bottom). `NULL` = held.
 - Admin release actions: release one quiz's attempts, or bulk-release all attempts for a given `week_start`. Both just set `released_at = now()` on the matching rows.
 - Until released, the Student/Aspirant UI shows "Score pending" (see wireframe) — the raw score is not sent to the client at all while held, not just hidden in the UI.
@@ -258,7 +258,7 @@ paginated topic quizzes. Quiz View opens the existing student preview.
 - `/admin/students`, `/admin/aspirants` — directory, search/filter, view individual performance history
 - `/admin/content` — upload PDFs/post articles
 - `/admin/leaderboard` — Student and Aspirant leaderboards
-- `/admin/scores/release` — pending held attempts, release per-quiz or bulk-by-week
+- `/admin/quizzes?tab=activity` — quiz participation and release; legacy `/admin/scores/release` redirects
 - `/admin/settings/semester` — auto/manual toggle, override picker
 
 ### Teacher (`/teacher/*`, guarded, `role = teacher`)
@@ -542,3 +542,31 @@ removal share course locks; aggregate writes are serialized by week. Changes hav
 durable actor/time/reason/before-after eligibility history on the quiz row.
 Migration 0018 adds only nullable removal metadata and default-false eligibility/test
 flags plus an empty JSON audit array; existing quizzes retain their prior scoring.
+
+
+### Quiz Activity and attempt review (P30, 2026-12-11)
+
+**Quiz Activity** is an Admin-only tab within `/admin/quizzes?tab=activity`.
+The old `/admin/scores/release` page redirects there; the API URL is unchanged. It lists published quizzes and existing historical
+activity using real publication, author, participation, submission and result status
+data. Quiz details show participants and their submitted attempts. The general
+release action releases completed pending attempts together, never a selection of
+students or individual attempts; existing bulk-by-week compatibility is preserved.
+Ungraded essay attempts block release. Release, audit recording and official-score
+recomputation commit atomically. Repeated release must not duplicate the audit or
+count already-released attempts. Previously published quizzes without a recorded
+publication timestamp must be labelled honestly rather than assigned an invented date.
+
+Student History links to attempt review within the existing Student/Aspirant shell
+(Dashboard, History, Resources). A labelled attempt selector shows other completed
+attempts for the same quiz owned by that learner, including held statuses without
+held marks. Score and pass/fail require release and the quiz result visibility policy.
+Correct answers require release, completed grading and a permitted review policy;
+`after_attempt` is no longer an exception to the Admin release gate. Review presents
+own answers and correct answers, without question summary/outline or explanation
+hints. Topic practice stays excluded from CGPA/Post-UTME/official leaderboard totals.
+
+
+Score recomputation uses the highest **released, graded attempt** per learner and
+quiz, never a higher `best_scores` value from a still-held attempt. This also applies
+to legacy repeat Course Quiz attempts and to recomputation after removal/restoration.
