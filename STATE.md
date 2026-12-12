@@ -607,9 +607,11 @@ Unified admin Structure navigation replaces the chevron and separate Topics link
 
 - [x] P30-1 Admin Quiz Activity and general result release.
 - [x] P30-2 Student results, attempt switching and release-gated answer review.
-- [x] P30-3 Independent review and integration verification (1,585 tests, lint, typecheck, production build).
+- [x] P30-3 Independent review and integration verification (1,587 tests, lint, typecheck, production build).
 
 Implementation uses the approved DOS-Quiz-Activity HTML. Production database,
 score records and quiz availability are not modified during development.
 
-- Browser checks with synthetic responses confirmed student mobile/desktop attempt switching and held-result privacy. Admin mobile list inspected; tablet sidebar sizing corrected. Production verification remains a deployment check. No migration required.
+- Browser checks with synthetic responses confirmed student mobile/desktop attempt switching and held-result privacy. Admin Quiz Activity and detail verified at 320/390/768/1024/1280px with synthetic responses, including general release, refreshed counts, audit history, readiness and dark mode. Production verification remains a deployment check. No migration required.
+
+- P30 follow-up: Quiz Activity is an Admin-only tab on Quizzes, not a sidebar item. The older Score Release URL redirects to the tab.

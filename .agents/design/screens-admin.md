@@ -22,7 +22,7 @@ shadcn sheets, dialogs, selects and command menu.
   before closing. Copy is disabled when there is no other session. Setup reminders
   are neutral, not validation failures. Do not display prototype/demo controls.
 
-All screens in this file: **Guard:** `role = admin`. All live under an `(admin)` layout with a persistent left-nav (Dashboard, Structure, Teachers, Students, Aspirants, Topics, Questions, Quizzes, Content, Leaderboard, Quiz Activity, Settings) — build that shell once (P2-1) and every screen below renders inside it.
+All screens in this file: **Guard:** `role = admin`. All live under an `(admin)` layout with a persistent left-nav (Dashboard, Structure, Teachers, Students, Aspirants, Topics, Questions, Quizzes, Content, Leaderboard, Settings) — build that shell once (P2-1) and every screen below renders inside it.
 
 > **Shared authoring screens.** `/admin/topics`, `/admin/quizzes` and `/admin/quizzes/[id]` share components with their teacher counterparts. See `screens-teacher.md` for those specs. The former `/admin/questions` page redirects to `/admin/quizzes`, keeping admins in their own shell.
 
@@ -36,7 +36,7 @@ All screens in this file: **Guard:** `role = admin`. All live under an `(admin)`
 ```
 FRAME: Admin — Dashboard
   STAT ROW: [ Students: N ] [ Aspirants: N ] [ Teachers: N ]
-  LIST ROW: Pending score releases | count | pill (links to /admin/scores/release)
+  LIST ROW: Pending score releases | count | pill (links to /admin/quizzes?tab=activity)
   ACTION ROW: [Upload PDF/Article] [Manage Teachers]
 ```
 
@@ -292,7 +292,7 @@ FRAME: Leaderboard — Aspirants
 
 ---
 
-### `/admin/scores/release` — Quiz Activity
+### `/admin/quizzes?tab=activity` — Quiz Activity
 - **Task:** P5-1, extended by P30-1.
 - **Purpose:** Track published quizzes and student submissions; release pending
   results together rather than student by student.
