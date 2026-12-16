@@ -12,7 +12,11 @@ import { QuizResultCharts, type QuizResultAnalytics } from "./quiz-result-charts
 type ResultRow = {
   userId: number;
   name: string;
-  identifier: string;
+  /**
+   * Matric/JAMB number, or `null` when an Aspirant signed up with a phone number and has not
+   * added a JAMB number yet — a personal phone number is never sent to a Teacher here.
+   */
+  identifier: string | null;
   attempts: number;
   held: number;
   /** Best score across RELEASED attempts only — null while every attempt is still held. */
@@ -221,7 +225,7 @@ export function ResultsDetailView({
                 <div className="min-w-0">
                   <p className="break-words text-base font-medium text-ink">{row.name}</p>
                   <p className="mt-0.5 break-all text-base text-sub">
-                    {row.identifier}
+                    {row.identifier ?? "No JAMB number yet"}
                     {row.attempts > 1 ? ` · ${row.attempts} attempts` : ""}
                   </p>
                 </div>

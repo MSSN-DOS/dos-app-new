@@ -1,3 +1,5 @@
+import type { SQL } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const getDb = vi.hoisted(() => vi.fn());
@@ -193,5 +195,53 @@ describe("POST /api/auth/login", () => {
       token: "signed-token",
       user: { id: 9, roleId: 4, role: "aspirant" },
     });
+  });
+
+  // An aspirant who signed up before JAMB registration stores canonical E.164 in `identifier`
+  // (Board decision 2026-12-09). People type the local form, so the handler normalises the typed
+  // value and adds it to the OR — these tests assert the E.164 string actually reaches the query,
+  // because the row itself comes back from Postgres either way and would hide the regression.
+  it.each([
+    ["0803 123 4567"],
+    ["803-123-4567"],
+    ["+234 803 123 4567"],
+    ["2348031234567"],
+    ["(0803) 1234567"],
+  ])("finds a phone-signup aspirant when %s is typed", async (typed) => {
+    stubSelectCapturingWhere([
+      {
+        id: 9,
+        roleId: 4,
+        passwordHash: "hashed-password",
+        isActive: true,
+        role: "aspirant",
+      },
+    ]);
+
+    const res = await POST(
+      jsonRequest("http://localhost/api/auth/login", "POST", {
+        identifier: typed,
+        password: "password123",
+      }),
+    );
+
+    expect(res.status).toBe(200);
+    const query = new PgDialect().sqlToQuery(capturedWhere as SQL);
+    expect(query.params).toContain("+2348031234567");
+  });
+
+  it("adds no phone condition for an identifier that is not a mobile number", async () => {
+    stubSelectCapturingWhere([studentRow()]);
+
+    const res = await POST(
+      jsonRequest("http://localhost/api/auth/login", "POST", {
+        identifier: "202612345678AB",
+        password: "password123",
+      }),
+    );
+
+    expect(res.status).toBe(200);
+    const query = new PgDialect().sqlToQuery(capturedWhere as SQL);
+    expect(query.params).not.toContain("+2348031234567");
   });
 });

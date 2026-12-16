@@ -1,0 +1,1 @@
+ALTER TYPE "public"."identifier_type" ADD VALUE IF NOT EXISTS 'phone_number';

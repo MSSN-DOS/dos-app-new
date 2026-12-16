@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import { apiFetch, ApiError } from "@/lib/auth/client-fetch";
+import { jambRegNumberSchema } from "@/lib/validation/identifiers";
 
 type MeResponse = {
   data: {
@@ -37,10 +38,12 @@ const COPY: Record<MissingType, { label: string; hint: string; placeholder: stri
   },
 };
 
-// Student-only (deliberately unlike /account/password, which every role reaches): a Student may
-// sign up with either their Matric number or their JAMB registration number, and this page
-// attaches whichever one is still missing so both work at login (Board decision 2026-11-10).
-// One-way by design — a set value is never editable or removable here.
+// Reachable by Students and Aspirants (deliberately unlike /account/password, which every role
+// reaches): a Student may sign up with either their Matric number or their JAMB registration
+// number, and this page attaches whichever one is still missing so both work at login
+// (Board decision 2026-11-10). An Aspirant may sign up with a Nigerian mobile number when they
+// have not registered for JAMB yet, and adds the JAMB number here later (Board decision
+// 2026-12-09). One-way by design — a set value is never editable or removable here.
 export default function LoginDetailsPage() {
   const queryClient = useQueryClient();
   const [value, setValue] = useState("");
@@ -54,13 +57,21 @@ export default function LoginDetailsPage() {
   });
 
   const me = data?.data;
+  const isAspirant = me?.role === "aspirant";
+  // A phone identifier is the only one stored in E.164 (`+234…`); matric/JAMB never start with `+`.
+  const phoneNumber =
+    me && me.identifier.startsWith("+") ? me.identifier : null;
   const missingType: MissingType | null = !me
     ? null
-    : me.matricNumber === null
-      ? "matric"
-      : me.jambRegNumber === null
+    : isAspirant
+      ? me.jambRegNumber === null
         ? "jamb"
-        : null;
+        : null
+      : me.matricNumber === null
+        ? "matric"
+        : me.jambRegNumber === null
+          ? "jamb"
+          : null;
   const copy = missingType ? COPY[missingType] : null;
 
   const adding = useMutation({
@@ -94,12 +105,19 @@ export default function LoginDetailsPage() {
       setFieldError(`Enter your ${copy?.label ?? "identifier"}.`);
       return;
     }
+    // Only a JAMB number can be added from here (aspirants have no matric number yet), so the
+    // shared schema checks the shape before the request leaves the browser.
+    const parsed = jambRegNumberSchema.safeParse(trimmed);
+    if (!parsed.success) {
+      setFieldError(parsed.error.issues[0]?.message ?? "Enter a valid JAMB registration number.");
+      return;
+    }
     setFieldError(null);
-    adding.mutate(trimmed);
+    adding.mutate(parsed.data);
   };
 
   return (
-    <RequireRole roles={["student"]}>
+    <RequireRole roles={["student", "aspirant"]}>
       <AuthCard title="Login details">
         {isPending ? (
           <p className="text-sm text-muted-foreground">Loading your login details…</p>
@@ -120,13 +138,22 @@ export default function LoginDetailsPage() {
         ) : (
           <div className="grid gap-5">
             <dl className="grid gap-3 text-sm">
-              <div className="grid gap-1">
-                <dt className="text-muted-foreground">Matric Number</dt>
-                <dd className="font-mono">{me.matricNumber ?? "Not added"}</dd>
-              </div>
+              {isAspirant ? (
+                <div className="grid gap-1">
+                  <dt className="text-muted-foreground">Phone Number</dt>
+                  <dd className="font-mono break-all">{phoneNumber ?? "Not added"}</dd>
+                </div>
+              ) : (
+                <div className="grid gap-1">
+                  <dt className="text-muted-foreground">Matric Number</dt>
+                  <dd className="font-mono">{me.matricNumber ?? "Not added"}</dd>
+                </div>
+              )}
               <div className="grid gap-1">
                 <dt className="text-muted-foreground">JAMB Registration Number</dt>
-                <dd className="font-mono">{me.jambRegNumber ?? "Not added"}</dd>
+                <dd className="font-mono">
+                  {me.jambRegNumber ?? (isAspirant ? "JAMB number not added yet" : "Not added")}
+                </dd>
               </div>
             </dl>
 
@@ -166,8 +193,9 @@ export default function LoginDetailsPage() {
               </form>
             ) : (
               <p className="text-sm text-muted-foreground">
-                Both identifiers are on your account, so you can sign in with either one. They
-                can&apos;t be changed here — contact the Board if one of them is wrong.
+                {isAspirant
+                  ? "Your JAMB number is on your account, so you can sign in with either your phone number or your JAMB number. They can't be changed here — contact the Board if one of them is wrong."
+                  : "Both identifiers are on your account, so you can sign in with either one. They can't be changed here — contact the Board if one of them is wrong."}
               </p>
             )}
           </div>

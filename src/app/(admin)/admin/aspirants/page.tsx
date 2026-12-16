@@ -17,6 +17,7 @@ interface AspirantRow {
   id: number;
   fullName: string;
   identifier: string;
+  jambRegNumber: string | null;
   isActive: boolean;
   aspirationDepartment: string | null;
   latestPostUtme: string | null;
@@ -26,6 +27,31 @@ type PageMeta = { page: number; pageSize: number; total: number; totalPages: num
 type ListResponse = { data: AspirantRow[]; meta: PageMeta };
 
 const PAGE_SIZE = 10;
+
+/**
+ * Aspirants sign up with either their JAMB registration number or, when they
+ * don't have one yet, a Nigerian mobile number — stored as E.164 in
+ * `users.identifier`, with the JAMB number added later (Board decision
+ * 2026-12-09). Show which one the record actually holds instead of assuming
+ * `identifier` is always a JAMB number.
+ */
+function AspirantIdentity({ aspirant }: { aspirant: AspirantRow }) {
+  const isPhoneIdentifier = aspirant.identifier.startsWith("+");
+  return (
+    <>
+      <p className="text-sm text-muted-foreground">
+        {isPhoneIdentifier ? `Phone: ${aspirant.identifier}` : `JAMB: ${aspirant.identifier}`}
+      </p>
+      {isPhoneIdentifier && (
+        <p className="text-sm text-muted-foreground">
+          {aspirant.jambRegNumber === null
+            ? "JAMB number not added yet"
+            : `JAMB: ${aspirant.jambRegNumber}`}
+        </p>
+      )}
+    </>
+  );
+}
 
 export default function AspirantsPage() {
   const [search, setSearch] = useState("");
@@ -49,11 +75,11 @@ export default function AspirantsPage() {
       />
 
       <div className="mt-6 grid gap-1.5 sm:max-w-sm">
-        <Label htmlFor="aspirant-search">Search name or JAMB reg no.</Label>
+        <Label htmlFor="aspirant-search">Search name, JAMB reg no. or phone number</Label>
         <Input
           id="aspirant-search"
           type="search"
-          placeholder="e.g. Yusuf or 202612345678AB"
+          placeholder="e.g. Yusuf, 202612345678AB or 0803 123 4567"
           value={search}
           onChange={(e) => {
             setSearch(e.target.value);
@@ -116,7 +142,7 @@ export default function AspirantsPage() {
                       <p className={`text-base font-medium ${aspirant.isActive ? "" : "line-through text-muted-foreground"}`}>
                         {aspirant.fullName}
                       </p>
-                      <p className="text-sm text-muted-foreground">{aspirant.identifier}</p>
+                      <AspirantIdentity aspirant={aspirant} />
                     </TableCell>
                     <TableCell>{aspirant.aspirationDepartment ?? "—"}</TableCell>
                     <TableCell className="tabular-nums">{aspirant.latestPostUtme ?? "—"}</TableCell>

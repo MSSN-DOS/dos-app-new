@@ -37,6 +37,7 @@ export async function GET(
         id: users.id,
         fullName: users.fullName,
         identifier: users.identifier,
+        jambRegNumber: users.jambRegNumber,
         isActive: users.isActive,
         aspirationDepartment: departments.name,
       })

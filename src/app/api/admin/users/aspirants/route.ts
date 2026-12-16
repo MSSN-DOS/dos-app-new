@@ -14,6 +14,7 @@ import {
   users,
 } from "@/lib/db/schema";
 import { aspirantListQuerySchema } from "@/lib/validation/users";
+import { normalizePhoneNumber } from "@/lib/validation/identifiers";
 
 function validationError(err: ZodError): NextResponse {
   return NextResponse.json(
@@ -59,7 +60,18 @@ export async function GET(request: Request): Promise<NextResponse> {
     const search = query.data.search;
     if (search !== undefined && search.length > 0) {
       const pattern = `%${search}%`;
-      const searchCondition = or(ilike(users.fullName, pattern), ilike(users.identifier, pattern));
+      // Aspirants are searchable by name, by the identifier they signed up with, and by their
+      // JAMB number (which may have been added after sign-up). A phone identifier is stored as
+      // E.164, so an admin typing `0803 123 4567` is normalised to the stored form first —
+      // otherwise the raw pattern would only match the `+234803…` spelling (Board decision
+      // 2026-12-09).
+      const phone = normalizePhoneNumber(search);
+      const searchCondition = or(
+        ilike(users.fullName, pattern),
+        ilike(users.identifier, pattern),
+        ilike(users.jambRegNumber, pattern),
+        ...(phone === null ? [] : [eq(users.identifier, phone)]),
+      );
       if (searchCondition) conditions.push(searchCondition);
     }
 
@@ -69,6 +81,7 @@ export async function GET(request: Request): Promise<NextResponse> {
         id: users.id,
         fullName: users.fullName,
         identifier: users.identifier,
+        jambRegNumber: users.jambRegNumber,
         isActive: users.isActive,
         aspirationDepartment: departments.name,
       })

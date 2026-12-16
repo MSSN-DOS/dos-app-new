@@ -230,7 +230,9 @@ function IdCard({
               className="mt-[2px] truncate text-[11.5px] text-sub"
               style={{ fontFamily: "JetBrains Mono, monospace" }}
             >
-              {identifier}
+              {/* Aspirants can sign up with a phone number before they have a JAMB number
+                  (Board decision 2026-12-09) — label which one this actually is. */}
+              {identifier.startsWith("+") ? `Phone ${identifier}` : `JAMB ${identifier}`}
             </p>
           </>
         )}

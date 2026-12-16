@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { parsePhoneNumberFromString } from "libphonenumber-js/mobile";
 
 // Identifier formats are locked in DESIGN.md §2. These two named Zod schemas are the single
 // source of truth — reused by both the registration form (client) and the /api/auth/register
@@ -41,3 +42,44 @@ export function identifierTypeFor(value: string): "matric_number" | "jamb_reg_nu
   if (jambRegNumberSchema.safeParse(value).success) return "jamb_reg_number";
   return null;
 }
+
+// Nigerian mobile number — aspirants without a JAMB registration number sign up with
+// this instead (Board decision 2026-12-09). Stored in `users.identifier` as canonical
+// E.164 (`+2348031234567`) because that is the only form that is unambiguous and
+// matchable at sign-in regardless of how the person types it later.
+//
+// Validation is delegated to libphonenumber-js (mobile metadata bundle) rather than a
+// hand-written regex: Nigerian prefixes are reassigned over time, and a regex would
+// silently start rejecting real numbers (or accepting dead ranges).
+//
+// TODO(needs-board-decision): diaspora applicants. Only Nigerian numbers are accepted
+// for now (`parsed.country === "NG"`), so a Nigerian aspirant living abroad cannot
+// register with their local number.
+export const PHONE_ERROR_MESSAGE = "Enter a valid mobile number, e.g. 0803 123 4567";
+
+export function normalizePhoneNumber(raw: string): string | null {
+  if (typeof raw !== "string") return null;
+  const parsed = parsePhoneNumberFromString(raw.trim(), "NG");
+  if (!parsed) return null;
+  // Reject numbers that only parse because the default country was assumed; the
+  // written number must itself be Nigerian (or written with +234).
+  if (parsed.country !== "NG") return null;
+  if (!parsed.isValid()) return null;
+  const type = parsed.getType();
+  if (type !== "MOBILE" && type !== "FIXED_LINE_OR_MOBILE") return null;
+  return parsed.number;
+}
+
+// The parsed output is the E.164 string, so callers never have to normalise again.
+export const phoneNumberSchema = z
+  .string()
+  .trim()
+  .transform((value, ctx) => {
+    const normalized = normalizePhoneNumber(value);
+    if (normalized === null) {
+      ctx.addIssue({ code: "custom", message: PHONE_ERROR_MESSAGE });
+      return z.NEVER;
+    }
+    return normalized;
+  });
+

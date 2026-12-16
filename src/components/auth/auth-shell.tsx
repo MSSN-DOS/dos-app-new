@@ -12,7 +12,7 @@ import { GeoLattice } from "@/components/ui/geo-lattice";
 // /login is excluded: it serves all four roles with one form, so it uses the plain AuthCard.
 const AUTH_MODES = [
   { href: "/register/student", label: "Student sign-up", hint: "Matric No." },
-  { href: "/register/aspirant", label: "Aspirant sign-up", hint: "JAMB Reg No." },
+  { href: "/register/aspirant", label: "Aspirant sign-up", hint: "JAMB Reg No. / Phone" },
 ];
 
 function isActive(pathname: string, href: string) {

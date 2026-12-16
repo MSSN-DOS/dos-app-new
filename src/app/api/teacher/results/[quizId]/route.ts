@@ -23,10 +23,26 @@ function round2(value: number): number {
 interface ResultAccumulator {
   userId: number;
   name: string;
-  identifier: string;
+  identifier: string | null;
   attempts: number;
   held: number;
   releasedScores: number[];
+}
+
+/**
+ * What a Teacher is allowed to see as someone's identifier.
+ *
+ * An Aspirant may sign up with a mobile number before they have a JAMB registration number
+ * (Board decision 2026-12-09), and that number is stored as canonical E.164 in
+ * `users.identifier` — the only place it lives. A personal phone number must not appear in a
+ * class results table, so a `+…` identifier is replaced by the JAMB number that person added
+ * later, and by nothing at all until they add one. Matric/JAMB identifiers pass through as-is.
+ */
+function teacherVisibleIdentifier(
+  identifier: string,
+  jambRegNumber: string | null,
+): string | null {
+  return identifier.startsWith("+") ? jambRegNumber : identifier;
 }
 
 /**
@@ -93,6 +109,7 @@ export async function GET(
         userId: quizAttempts.userId,
         fullName: users.fullName,
         identifier: users.identifier,
+        jambRegNumber: users.jambRegNumber,
         score: quizAttempts.score,
         startedAt: quizAttempts.startedAt,
         submittedAt: quizAttempts.submittedAt,
@@ -114,6 +131,7 @@ export async function GET(
         userId: quizAttempts.userId,
         fullName: users.fullName,
         identifier: users.identifier,
+        jambRegNumber: users.jambRegNumber,
       })
       .from(quizAttempts)
       .innerJoin(users, eq(quizAttempts.userId, users.id))
@@ -131,13 +149,14 @@ export async function GET(
       userId: number,
       name: string,
       identifier: string,
+      jambRegNumber: string | null,
     ): ResultAccumulator => {
       const existing = byUser.get(userId);
       if (existing) return existing;
       const created: ResultAccumulator = {
         userId,
         name,
-        identifier,
+        identifier: teacherVisibleIdentifier(identifier, jambRegNumber),
         attempts: 0,
         held: 0,
         releasedScores: [],
@@ -148,7 +167,12 @@ export async function GET(
 
     const releasedScores: number[] = [];
     for (const row of releasedRows) {
-      const acc = accumulatorFor(row.userId, row.fullName, row.identifier);
+      const acc = accumulatorFor(
+        row.userId,
+        row.fullName,
+        row.identifier,
+        row.jambRegNumber,
+      );
       acc.attempts += 1;
       // A submitted attempt always carries a score (grading runs synchronously on submit);
       // the guard is for a NULL that predates that rule, and it must not drop the row.
@@ -158,7 +182,12 @@ export async function GET(
       releasedScores.push(score);
     }
     for (const row of heldRows) {
-      const acc = accumulatorFor(row.userId, row.fullName, row.identifier);
+      const acc = accumulatorFor(
+        row.userId,
+        row.fullName,
+        row.identifier,
+        row.jambRegNumber,
+      );
       acc.attempts += 1;
       acc.held += 1;
     }
