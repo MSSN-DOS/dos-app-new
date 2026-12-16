@@ -175,6 +175,103 @@ describe("POST /api/auth/register", () => {
     });
   });
 
+  it("registers an aspirant with a mobile number when they have no JAMB number yet", async () => {
+    stubSelect(db, [[{ id: 4, name: "aspirant" }]]);
+
+    const res = await POST(
+      jsonRequest("http://localhost/api/auth/register", "POST", {
+        fullName: "Test Aspirant",
+        identifier: "0803 123 4567",
+        password: "password123",
+        role: "aspirant",
+      }),
+    );
+
+    expect(res.status).toBe(201);
+    const body = await res.json();
+    expect(body.user.identifierType).toBe("phone_number");
+    expect(insertedValues).toMatchObject({
+      identifier: "+2348031234567",
+      identifierType: "phone_number",
+      matricNumber: null,
+      jambRegNumber: null,
+    });
+  });
+
+  it.each([
+    "0803 123 4567",
+    "803-123-4567",
+    "+234 803 123 4567",
+    "2348031234567",
+    "(0803) 1234567",
+  ])("stores %s in canonical E.164 form", async (identifier) => {
+    stubSelect(db, [[{ id: 4, name: "aspirant" }]]);
+
+    const res = await POST(
+      jsonRequest("http://localhost/api/auth/register", "POST", {
+        fullName: "Test Aspirant",
+        identifier,
+        password: "password123",
+        role: "aspirant",
+      }),
+    );
+
+    expect(res.status).toBe(201);
+    expect(insertedValues).toMatchObject({ identifier: "+2348031234567" });
+  });
+
+  it("returns 422 when an aspirant supplies an invalid phone number", async () => {
+    stubSelect(db, [[{ id: 4, name: "aspirant" }]]);
+
+    const res = await POST(
+      jsonRequest("http://localhost/api/auth/register", "POST", {
+        fullName: "Test Aspirant",
+        identifier: "0803 123 456",
+        password: "password123",
+        role: "aspirant",
+      }),
+    );
+
+    expect(res.status).toBe(422);
+    const body = await res.json();
+    expect(body.error.details[0].field).toBe("identifier");
+    expect(db.insert).not.toHaveBeenCalled();
+  });
+
+  it("rejects a non-Nigerian mobile number for an aspirant", async () => {
+    stubSelect(db, [[{ id: 4, name: "aspirant" }]]);
+
+    const res = await POST(
+      jsonRequest("http://localhost/api/auth/register", "POST", {
+        fullName: "Test Aspirant",
+        identifier: "+447911123456",
+        password: "password123",
+        role: "aspirant",
+      }),
+    );
+
+    expect(res.status).toBe(422);
+    expect(db.insert).not.toHaveBeenCalled();
+  });
+
+  // Students still must supply a matric number or a JAMB number — a phone is an aspirant-only
+  // sign-up path, otherwise a student could sign in with a number that isn't in any registry.
+  it("rejects a phone number for a student", async () => {
+    const res = await POST(
+      jsonRequest("http://localhost/api/auth/register", "POST", {
+        fullName: "Test Student",
+        identifier: "0803 123 4567",
+        password: "password123",
+        role: "student",
+      }),
+    );
+
+    expect(res.status).toBe(422);
+    const body = await res.json();
+    expect(body.error.details[0].field).toBe("identifier");
+    expect(db.insert).not.toHaveBeenCalled();
+  });
+
   it("returns 409 when the identifier is already taken", async () => {
     db.insert.mockImplementation(() => ({
       values: () => ({

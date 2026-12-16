@@ -11,6 +11,9 @@ export const identifierTypeEnum = pgEnum("identifier_type", [
   "matric_number",
   "jamb_reg_number",
   "staff_id",
+  // Aspirants without a JAMB registration number sign up with a Nigerian mobile
+  // number, stored canonical E.164 in `users.identifier` (Board decision 2026-12-09).
+  "phone_number",
 ]);
 
 export const semesterEnum = pgEnum("semester", ["harmattan", "rain"]);

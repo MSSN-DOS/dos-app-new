@@ -160,9 +160,11 @@ export function StudentUserMenu() {
             <KeyRound className="size-4" aria-hidden="true" />
             Change password
           </DropdownMenuItem>
-          {/* Students only: they are the one role that can hold two sign-in identifiers
-              (Board decision 2026-11-10). Other roles would find nothing to add there. */}
-          {role === "student" ? (
+          {/* Students and aspirants: the two roles that can hold a second sign-in identifier.
+              Students attach the other of matric/JAMB (Board decision 2026-11-10); aspirants who
+              signed up with a phone number add their JAMB number there later (Board decision
+              2026-12-09). Other roles would find nothing to add. */}
+          {role === "student" || role === "aspirant" ? (
             <DropdownMenuItem
               className="min-h-[44px] cursor-pointer gap-2 text-sm focus:bg-wash focus:text-ink"
               onSelect={() => router.push("/account/identifiers")}

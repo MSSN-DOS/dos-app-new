@@ -59,7 +59,7 @@ export function LoginForm() {
     <form onSubmit={onSubmit} className="space-y-4" noValidate>
       <div className="space-y-2">
         <Label htmlFor="identifier">
-          Identifier — Matric / JAMB / Staff ID <span aria-hidden="true" className="text-destructive">*</span>
+          Identifier — Matric / JAMB / Phone / Staff ID <span aria-hidden="true" className="text-destructive">*</span>
         </Label>
         <Input
           id="identifier"

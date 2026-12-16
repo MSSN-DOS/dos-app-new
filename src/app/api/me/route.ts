@@ -179,13 +179,14 @@ export async function GET(request: Request) {
   }
 }
 
-// Attaching the second sign-in identifier to a Student account (Board decision 2026-11-10).
-// Deliberately one-way: a value already set is never overwritten or cleared here, because a login
-// credential the student can silently swap is a security decision the Board hasn't made. Asking
-// to add one that's already present is a 409, not an update.
+// Attaching the second sign-in identifier to a Student account (Board decision 2026-11-10), and the
+// JAMB registration number to an Aspirant account that signed up with a phone number (Board decision
+// 2026-12-09). Deliberately one-way: a value already set is never overwritten or cleared here,
+// because a login credential the student can silently swap is a security decision the Board hasn't
+// made. Asking to add one that's already present is a 409, not an update.
 export async function PATCH(request: Request) {
   try {
-    const auth = await requireAuth(request, ["student"]);
+    const auth = await requireAuth(request, ["student", "aspirant"]);
     const json = await request.json();
     const data = addIdentifierSchema.parse(json);
 
@@ -194,6 +195,20 @@ export async function PATCH(request: Request) {
       // Unreachable: addIdentifierSchema already rejected anything matching neither format.
       return NextResponse.json(
         { error: { code: "VALIDATION_ERROR", message: "Invalid identifier" } },
+        { status: 422 },
+      );
+    }
+
+    // An aspirant has no matric number — College matriculation happens after admission — so the
+    // only identifier they can attach is their JAMB registration number.
+    if (auth.roleName === "aspirant" && identifierType === "matric_number") {
+      return NextResponse.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "Aspirants can only add a JAMB Registration Number",
+          },
+        },
         { status: 422 },
       );
     }

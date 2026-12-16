@@ -10,7 +10,7 @@ import { hashPassword } from "@/lib/auth/password";
 import { signSession } from "@/lib/auth/jwt";
 import { checkRateLimit, rateLimitKey } from "@/lib/auth/rate-limit";
 import { registerSchema } from "@/lib/validation/auth";
-import { identifierTypeFor } from "@/lib/validation/identifiers";
+import { identifierTypeFor, normalizePhoneNumber } from "@/lib/validation/identifiers";
 
 function validationError(err: ZodError): NextResponse {
   return NextResponse.json(
@@ -68,7 +68,15 @@ export async function POST(request: Request): Promise<NextResponse> {
 
     // The value's own shape decides its type — a Student may sign up with either a Matric number
     // or a JAMB number (Board decision 2026-11-10), so the chosen role can no longer pick it.
-    const identifierType = identifierTypeFor(data.identifier);
+    //
+    // An aspirant may also sign up with a Nigerian mobile number when they have not registered
+    // for JAMB yet (Board decision 2026-12-09); registerSchema has already rewritten it to E.164,
+    // and it is stored in `identifier` alone — `jamb_reg_number` stays NULL until they add it.
+    const identifierType =
+      identifierTypeFor(data.identifier) ??
+      (data.role === "aspirant" && normalizePhoneNumber(data.identifier) !== null
+        ? "phone_number"
+        : null);
     if (!identifierType) {
       // Unreachable: registerSchema already rejected anything matching neither format.
       return NextResponse.json(

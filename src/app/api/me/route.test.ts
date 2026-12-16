@@ -397,4 +397,47 @@ describe("PATCH /api/me", () => {
     expect(res.status).toBe(200);
     expect(updatedValues).toEqual({ jambRegNumber: "202612345678AB" });
   });
+
+  // An aspirant who signed up with a phone number holds no JAMB number yet (Board decision
+  // 2026-12-09), so attaching it is exactly the same one-way write a student gets — but a matric
+  // number is not theirs to add: College matriculation only happens after admission.
+  it("lets a phone-signup aspirant attach their JAMB number", async () => {
+    requireAuth.mockResolvedValue({ userId: 9, roleId: 4, roleName: "aspirant" });
+    stubSelect(db, [
+      [{ identifier: "+2348031234567", matricNumber: null, jambRegNumber: null }],
+    ]);
+
+    returnedRows = [
+      { identifier: "+2348031234567", matricNumber: null, jambRegNumber: "202612345678AB" },
+    ];
+
+    const res = await PATCH(
+      jsonRequest("http://localhost/api/me", "PATCH", { identifier: "202612345678AB" }),
+    );
+
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toEqual({
+      data: {
+        identifier: "+2348031234567",
+        matricNumber: null,
+        jambRegNumber: "202612345678AB",
+      },
+    });
+    expect(updatedValues).toEqual({ jambRegNumber: "202612345678AB" });
+  });
+
+  it("returns 422 when an aspirant tries to add a matric number", async () => {
+    requireAuth.mockResolvedValue({ userId: 9, roleId: 4, roleName: "aspirant" });
+
+    const res = await PATCH(
+      jsonRequest("http://localhost/api/me", "PATCH", { identifier: "21/30GN019" }),
+    );
+
+    expect(res.status).toBe(422);
+    const body = await res.json();
+    expect(body.error.code).toBe("VALIDATION_ERROR");
+    expect(body.error.message).toBe("Aspirants can only add a JAMB Registration Number");
+    expect(db.select).not.toHaveBeenCalled();
+    expect(db.update).not.toHaveBeenCalled();
+  });
 });

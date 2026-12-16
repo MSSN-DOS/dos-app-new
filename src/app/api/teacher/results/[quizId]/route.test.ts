@@ -182,4 +182,55 @@ describe("GET /api/teacher/results/[quizId]", () => {
       data: [{ userId: 8, attempts: 1, bestScore: null }],
     });
   });
+
+  it("never sends a phone-number identifier to a teacher — shows the JAMB number instead", async () => {
+    requireAuth.mockResolvedValueOnce(TEACHER);
+    stubSelect(db, [
+      [quizRow({ quizType: "topic", courseCode: null, subjectName: "Mathematics" })],
+      [
+        {
+          userId: 11,
+          fullName: "Adeyemi, T.",
+          identifier: "+2348031234567",
+          jambRegNumber: "202612345678AB",
+          score: "70.00",
+        },
+      ],
+      [
+        {
+          userId: 12,
+          fullName: "Okafor, C.",
+          identifier: "+2348037654321",
+          jambRegNumber: null,
+        },
+      ],
+    ]);
+
+    const res = await GET(jsonRequest("http://localhost/x", "GET"), params("1"));
+    expect(res.status).toBe(200);
+
+    const body = await res.json();
+    expect(body.data).toEqual([
+      {
+        userId: 11,
+        name: "Adeyemi, T.",
+        identifier: "202612345678AB",
+        attempts: 1,
+        held: 0,
+        bestScore: 70,
+      },
+      {
+        userId: 12,
+        name: "Okafor, C.",
+        identifier: null,
+        attempts: 1,
+        held: 1,
+        bestScore: null,
+      },
+    ]);
+
+    // A teacher has no business seeing an aspirant's personal phone number on a results table.
+    expect(JSON.stringify(body)).not.toContain("8031234567");
+    expect(JSON.stringify(body)).not.toContain("8037654321");
+  });
 });

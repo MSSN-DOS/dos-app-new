@@ -16,6 +16,7 @@ interface AspirantDetail {
     id: number;
     fullName: string;
     identifier: string;
+    jambRegNumber: string | null;
     isActive: boolean;
     aspirationDepartment: string | null;
   };
@@ -103,7 +104,15 @@ export default function AspirantDetailPage() {
 
       <h1 className="mt-3 break-words text-2xl font-bold">{aspirant.fullName}</h1>
       <p className="mt-1 text-sm text-muted-foreground">
-        {aspirant.identifier}
+        {/* Signed up with a phone number (no JAMB number yet) vs. a JAMB registration number
+            — Board decision 2026-12-09. */}
+        {aspirant.identifier.startsWith("+")
+          ? `Phone: ${aspirant.identifier} · ${
+              aspirant.jambRegNumber === null
+                ? "JAMB number not added yet"
+                : `JAMB: ${aspirant.jambRegNumber}`
+            }`
+          : `JAMB: ${aspirant.identifier}`}
         {aspirant.aspirationDepartment ? ` · Aspiring: ${aspirant.aspirationDepartment}` : ""}
         {aspirant.isActive ? "" : " · Inactive"}
       </p>

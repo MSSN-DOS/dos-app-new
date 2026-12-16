@@ -10,7 +10,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
-import { identifierTypeFor, jambRegNumberSchema } from "@/lib/validation/identifiers";
+import {
+  identifierTypeFor,
+  jambRegNumberSchema,
+  normalizePhoneNumber,
+} from "@/lib/validation/identifiers";
 import { toast } from "sonner";
 
 export function RegisterForm({ role }: { role: "student" | "aspirant" }) {
@@ -25,15 +29,17 @@ export function RegisterForm({ role }: { role: "student" | "aspirant" }) {
   const [submitting, setSubmitting] = useState(false);
 
   // A Student may sign up with either identifier they already hold (Board decision 2026-11-10);
-  // the other one can be attached later from /account/identifiers. Aspirants are JAMB-only.
+  // the other one can be attached later from /account/identifiers. An Aspirant may sign up with
+  // their JAMB registration number or, if they have not registered for JAMB yet, a mobile number
+  // (Board decision 2026-12-09) — the JAMB number is added later from the account menu.
   const idLabel =
     role === "student"
       ? "Matric Number or JAMB Registration Number"
-      : "JAMB Registration Number";
+      : "JAMB Registration Number or Phone Number";
   const idHint =
     role === "student"
       ? "Either works — Matric YY/FF/DD### (e.g. 21/30GN019) or JAMB 4-digit year + 8 digits + 2 letters (e.g. 202612345678AB). You can add the other one after signing up."
-      : "4-digit year + 8 digits + 2 letters (e.g. 202612345678AB)";
+      : "Not registered yet? Use your mobile number (e.g. 0803 123 4567) and add your JAMB number later from your account menu. JAMB format: 4-digit year + 8 digits + 2 letters (e.g. 202612345678AB).";
 
   function validate(): boolean {
     const errs: Record<string, string> = {};
@@ -44,9 +50,10 @@ export function RegisterForm({ role }: { role: "student" | "aspirant" }) {
           "Enter a valid Matric Number (YY/FF/DD###, e.g. 21/30GN019) or JAMB Registration Number (4-digit year + 8 digits + 2 letters, e.g. 202612345678AB)";
       }
     } else {
-      const idRes = jambRegNumberSchema.safeParse(identifier);
-      if (!idRes.success) {
-        errs.identifier = idRes.error.issues[0]?.message ?? "Check the format and try again";
+      const jambRes = jambRegNumberSchema.safeParse(identifier);
+      if (!jambRes.success && normalizePhoneNumber(identifier) === null) {
+        errs.identifier =
+          "Enter a valid JAMB Registration Number (4-digit year + 8 digits + 2 letters, e.g. 202612345678AB) or a valid mobile number (e.g. 0803 123 4567)";
       }
     }
     if (password.length < 8) errs.password = "Use at least 8 characters";

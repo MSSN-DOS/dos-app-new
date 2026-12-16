@@ -10,6 +10,7 @@ import { verifyPassword } from "@/lib/auth/password";
 import { signSession } from "@/lib/auth/jwt";
 import { checkRateLimit, rateLimitKey } from "@/lib/auth/rate-limit";
 import { loginSchema } from "@/lib/validation/auth";
+import { normalizePhoneNumber } from "@/lib/validation/identifiers";
 import type { RoleName } from "@/lib/auth/client-fetch";
 
 function validationError(err: ZodError): NextResponse {
@@ -55,6 +56,11 @@ export async function POST(request: Request): Promise<NextResponse> {
     // without touching stored data. It costs the unique index on this one lookup — acceptable for
     // a single row against a table this size, and the rate limiter caps attempts per identifier.
     const lookup = data.identifier.toUpperCase();
+    // An aspirant who signed up with a phone number stores canonical E.164 (`+2348031234567`),
+    // but people sign in typing `0803 123 4567`, `803-123-4567` or `+234 803 123 4567`.
+    // Normalising the typed value to the same E.164 form makes every variant reach that row.
+    // `null` (not a Nigerian mobile number) adds no condition, so nothing else changes.
+    const phoneLookup = normalizePhoneNumber(data.identifier);
     const [user] = await db
       .select({
         id: users.id,
@@ -70,6 +76,7 @@ export async function POST(request: Request): Promise<NextResponse> {
           eq(sql`upper(${users.identifier})`, lookup),
           eq(sql`upper(${users.matricNumber})`, lookup),
           eq(sql`upper(${users.jambRegNumber})`, lookup),
+          ...(phoneLookup === null ? [] : [eq(users.identifier, phoneLookup)]),
         ),
       )
       // Deterministic if one string ever matched two rows: the original sign-in value beats an

@@ -7,7 +7,7 @@ export interface User {
   role_id: number;
   full_name: string;
   identifier: string;
-  identifier_type: "matric_number" | "jamb_reg_number" | "staff_id";
+  identifier_type: "matric_number" | "jamb_reg_number" | "staff_id" | "phone_number";
   created_at: string;
   is_active: boolean;
 }
